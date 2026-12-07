@@ -25,6 +25,7 @@
     .none { color: #5b6b63; }
 
     /* Embedded views (?view=map or ?view=lists): no page chrome, fill the frame. */
+    body.embedded { background: transparent; }
     body.embedded main { margin: 0; padding: .5rem; max-width: none; }
     body.embedded .footer, body.embedded .page-intro { display: none; }
     body.embedded h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -64,6 +65,9 @@
   // Okabe-Ito colours: distinguishable with common colour-vision differences
   var WORK_COLORS = { helicopter: "#E69F00", drone: "#0072B2", both: "#CC79A7" };
   var FALLBACK_MESSAGE = "Today's work locations aren't available right now. Please check back later.";
+  //   ?type=helicopter or ?type=drone   only that kind of work (what the Helicopter / Drone Activity pages use)
+  var onlyType = new URLSearchParams(window.location.search).get("type");
+  if (!Object.prototype.hasOwnProperty.call(WORK_TITLES, onlyType)) onlyType = null;
   var workList = document.getElementById("work-list");
   var mapNote = document.getElementById("map-note");
 
@@ -164,7 +168,8 @@
 
   function drawLegend() {
     var legend = document.getElementById("map-legend");
-    var entries = [["helicopter", "Helicopter"], ["drone", "Drone"], ["both", "Helicopter and drone"]];
+    var entries = [["helicopter", "Helicopter"], ["drone", "Drone"], ["both", "Helicopter and drone"]]
+      .filter(function (entry) { return !onlyType || entry[0] === onlyType; });
     legend.replaceChildren.apply(legend, entries.map(function (entry) {
       var item = makeElement("span");
       var swatch = makeElement("span", undefined, "swatch");
@@ -201,6 +206,10 @@
       return response.json();
     })
     .then(function (feed) {
+      if (onlyType && feed.work) {
+        feed.work = feed.work.filter(function (workEntry) { return workEntry.type === onlyType; });
+        feed.unavailable_types = (feed.unavailable_types || []).filter(function (type) { return type === onlyType; });
+      }
       if (feed.status === "unavailable" || !feed.work || feed.work.length === 0) return showMessage(FALLBACK_MESSAGE);
       if (showMap) {
         boundariesRequest.then(function (boundaries) { drawTowns(boundaries, feed); }).catch(function () {});
@@ -225,6 +234,14 @@
       workList.setAttribute("aria-busy", "false");
     })
     .catch(function () { showMessage(FALLBACK_MESSAGE); });
+
+  // In a frame on another page, that page cannot see how tall the lists are: tell it, so it can size the frame.
+  // (apps/public_test/site/site.js listens for this; documents/deep_linking_and_embeds.md section 5 has the snippet.)
+  if (view === "lists" && window.parent !== window) {
+    new ResizeObserver(function () {
+      window.parent.postMessage({ type: "working-today-height", height: document.getElementById("main-content").offsetHeight }, "*");
+    }).observe(document.getElementById("main-content"));
+  }
 </script>
 </body>
 </html>

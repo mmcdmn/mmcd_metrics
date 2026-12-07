@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where we're working - TEST PAGE</title>
+  <!-- Platform-wide accessibility styling + behavior (same files every Shiny app and static page uses). -->
+  <link rel="stylesheet" href="../shared/assets/accessibility.css">
+  <script src="../shared/assets/accessibility.js" defer></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7f6; color: #1d2b25; }
+    main { max-width: 56rem; margin: 2rem auto; padding: 0 1rem; }
+    [hidden] { display: none !important; }
+    .footer { max-width: 56rem; margin: 2rem auto; padding: 0 1rem; color: #4a5750; font-size: .85rem; }
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+    #work-map { height: 30rem; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.1); background: #e9eeeb; }
+    .legend { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: .6rem 0 0; font-size: .9rem; }
+    .legend span { display: inline-flex; align-items: center; gap: .4rem; }
+    .swatch { width: 1rem; height: 1rem; border-radius: 3px; border: 1px solid rgba(0,0,0,.35); display: inline-block; }
+    section { background: #fff; border-radius: 8px; padding: 1rem 1.25rem; margin: 1rem 0; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    h2 { margin: 0 0 .25rem; font-size: 1.15rem; }
+    .asof { color: #5b6b63; font-size: .85rem; margin-bottom: .5rem; }
+    ul { columns: 2; margin: .5rem 0 0; padding-left: 1.2rem; }
+    .none { color: #5b6b63; }
+
+    /* Embedded views (?view=map or ?view=lists): no page chrome, fill the frame. */
+    body.embedded main { margin: 0; padding: .5rem; max-width: none; }
+    body.embedded .footer, body.embedded .page-intro { display: none; }
+    body.embedded h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    body.view-map #work-map { height: calc(100vh - 4.5rem); min-height: 14rem; }
+    body.view-map #work-list, body.view-map .page-intro { display: none; }
+    body.view-lists #work-map, body.view-lists #map-legend, body.view-lists #map-note { display: none; }
+  </style>
+</head>
+<body>
+<a class="a11y-skip-link" href="#main-content">Skip to main content</a>
+<main id="main-content" tabindex="-1">
+  <h1>Where we're working</h1>
+  <p class="page-intro">Towns with drone or helicopter work are shaded on the map. Every town is also listed by work type below the map.</p>
+  <!-- A labelled region, not role="img": the map has focusable zoom buttons that an image role would hide. -->
+  <div id="work-map" role="region" aria-label="Map of towns with drone or helicopter work. Use the plus and minus buttons or the arrow keys to move."></div>
+  <div id="map-legend" class="legend"></div>
+  <p id="map-note" class="none"></p>
+  <!-- Text version of the map, for screen readers (the map-only embed has no lists on screen). -->
+  <p id="map-summary" class="sr-only"></p>
+  <div id="work-list" aria-live="polite" aria-busy="true">Loading...</div>
+</main>
+<footer class="footer">
+  <p>Metropolitan Mosquito Control District | Analytics Platform</p>
+</footer>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  // ---- which parts to show ----
+  //   (nothing)     the whole page
+  //   ?view=map     just the map and its legend       (for an iframe)
+  //   ?view=lists   just the lists of towns           (for an iframe)
+  var view = new URLSearchParams(window.location.search).get("view");
+  if (view !== "map" && view !== "lists") view = "all";
+  if (view !== "all") document.body.classList.add("embedded", "view-" + view);
+  var showMap = view !== "lists";
+
+  var WORK_TITLES = { drone: "Drone work", helicopter: "Helicopter work" };
+  // Okabe-Ito colours: distinguishable with common colour-vision differences
+  var WORK_COLORS = { helicopter: "#E69F00", drone: "#0072B2", both: "#CC79A7" };
+  var FALLBACK_MESSAGE = "Today's work locations aren't available right now. Please check back later.";
+  var workList = document.getElementById("work-list");
+  var mapNote = document.getElementById("map-note");
+
+  // textContent only: a bad value can never inject HTML
+  function makeElement(tagName, text, className) {
+    var element = document.createElement(tagName);
+    if (text !== undefined) element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  }
+  function showMessage(message) {
+    workList.replaceChildren(makeElement("p", message, "none"));
+    workList.setAttribute("aria-busy", "false");
+    mapNote.textContent = message;          // the map-only view has no list to put it in
+  }
+
+  // One spelling for matching: the workbook says "St. Paul" or "Credit River Township",
+  // the boundary file says "St. Paul" or "Credit River". Ignore case, dots, spaces and "Township".
+  // (the one-time script that built town_boundaries.geojson used the same rule)
+  function townKey(name) {
+    return name.toLowerCase().replace(/\bsaint\b/g, "st").replace(/\btownship\b|\btwp\b/g, "").replace(/[^a-z0-9]/g, "");
+  }
+  // MMCD counts some small cities inside a neighbouring town (Mahtomedi in Grant, St. Bonifacius in
+  // Minnetrista). The boundary file lists those in the town's "covers" property, so work listed for
+  // any of them shades that town. A split city is its own feature instead.
+  function namesFor(town) {
+    var covered = town.properties.covers ? town.properties.covers.split("|") : [];
+    return [town.properties.name].concat(covered);
+  }
+  // The kinds of work for one map feature, and the covered cities that brought them.
+  function workIn(town, typesByKey) {
+    var types = {};
+    var via = [];
+    namesFor(town).forEach(function (name, index) {
+      var found = typesByKey[townKey(name)];
+      if (!found) return;
+      Object.keys(found).forEach(function (type) { types[type] = true; });
+      if (index > 0) via.push(name);
+    });
+    return { types: types, via: via };
+  }
+
+  // ---- the map ----
+  var map = null;
+  var townLayer = null;
+  if (showMap) {
+    // Honour the visitor's "reduce motion" setting: no animated pans or zooms.
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map = L.map("work-map", {
+      scrollWheelZoom: false,
+      zoomAnimation: !reduceMotion, fadeAnimation: !reduceMotion, markerZoomAnimation: !reduceMotion
+    });
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 14, attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+  }
+
+  function workTypesByTown(feed) {
+    var typesByKey = {};
+    feed.work.forEach(function (workEntry) {
+      workEntry.cities.forEach(function (city) {
+        var key = townKey(city);
+        typesByKey[key] = typesByKey[key] || {};
+        typesByKey[key][workEntry.type] = true;
+      });
+    });
+    return typesByKey;
+  }
+
+  function colorFor(types) {
+    if (types.drone && types.helicopter) return WORK_COLORS.both;
+    if (types.helicopter) return WORK_COLORS.helicopter;
+    if (types.drone) return WORK_COLORS.drone;
+    return null;
+  }
+
+  function drawTowns(boundaries, feed) {
+    var typesByKey = feed ? workTypesByTown(feed) : {};
+    if (townLayer) townLayer.remove();
+    townLayer = L.geoJSON(boundaries, {
+      style: function (town) {
+        var color = colorFor(workIn(town, typesByKey).types);
+        return color
+          ? { color: "#333", weight: 1, fillColor: color, fillOpacity: 0.75 }
+          : { color: "#9aa5a0", weight: 0.6, fillColor: "#ffffff", fillOpacity: 0.15 };
+      },
+      onEachFeature: function (town, layer) {
+        var work = workIn(town, typesByKey);
+        var kinds = Object.keys(WORK_TITLES).filter(function (type) { return work.types[type]; })
+                          .map(function (type) { return WORK_TITLES[type]; });
+        var label = makeElement("span", town.properties.name + (kinds.length ? ": " + kinds.join(" and ") : "") +
+                                        (work.via.length ? " (includes " + work.via.join(", ") + ")" : ""));
+        layer.bindTooltip(label, { sticky: true });
+      }
+    }).addTo(map);
+    map.fitBounds(townLayer.getBounds());
+  }
+
+  function drawLegend() {
+    var legend = document.getElementById("map-legend");
+    var entries = [["helicopter", "Helicopter"], ["drone", "Drone"], ["both", "Helicopter and drone"]];
+    legend.replaceChildren.apply(legend, entries.map(function (entry) {
+      var item = makeElement("span");
+      var swatch = makeElement("span", undefined, "swatch");
+      swatch.style.background = WORK_COLORS[entry[0]];
+      item.appendChild(swatch);
+      item.appendChild(document.createTextNode(entry[1]));
+      return item;
+    }));
+  }
+
+  // Screen-reader text for the map: what is shaded, by type.
+  function drawSummary(feed) {
+    var parts = feed.work.map(function (workEntry) {
+      return (WORK_TITLES[workEntry.type] || workEntry.type) + ": " +
+             (workEntry.cities.length ? workEntry.cities.join(", ") : "none");
+    });
+    document.getElementById("map-summary").textContent = "Where we are working. " + parts.join(". ") + ".";
+  }
+
+  // ---- load both files, then draw ----
+  var boundariesRequest = null;
+  if (showMap) {
+    drawLegend();
+    boundariesRequest = fetch("town_boundaries.geojson").then(function (response) {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    });
+    boundariesRequest.then(function (boundaries) { drawTowns(boundaries, null); }).catch(function () {});
+  }
+
+  fetch("/v1/public/work-today/current")
+    .then(function (response) {
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    })
+    .then(function (feed) {
+      if (feed.status === "unavailable" || !feed.work || feed.work.length === 0) return showMessage(FALLBACK_MESSAGE);
+      if (showMap) {
+        boundariesRequest.then(function (boundaries) { drawTowns(boundaries, feed); }).catch(function () {});
+        drawSummary(feed);
+      }
+      var sections = feed.work.map(function (workEntry) {
+        var section = makeElement("section");
+        section.appendChild(makeElement("h2", WORK_TITLES[workEntry.type] || workEntry.type));
+        section.appendChild(makeElement("div", "As of " + workEntry.as_of, "asof"));
+        if (workEntry.cities.length === 0) {
+          section.appendChild(makeElement("div", "No cities listed.", "none"));
+        } else {
+          var cityList = makeElement("ul");
+          workEntry.cities.forEach(function (city) { cityList.appendChild(makeElement("li", city)); });
+          section.appendChild(cityList);
+        }
+        return section;
+      });
+      if (feed.unavailable_types && feed.unavailable_types.length)
+        sections.push(makeElement("p", "Not available right now: " + feed.unavailable_types.join(", "), "none"));
+      workList.replaceChildren.apply(workList, sections);
+      workList.setAttribute("aria-busy", "false");
+    })
+    .catch(function () { showMessage(FALLBACK_MESSAGE); });
+</script>
+</body>
+</html>

@@ -199,7 +199,6 @@ runtime:
 # =============================================================================
 # CAPACITY PLANNER — DISTRICT STAFFING DEFAULTS
 # =============================================================================
-# ROM-confirmed staffing, replacing the unreliable employee_list.active flag.
 # Keyed by facility abbreviation. One crew = 1 FOS area + its ground techs.
 #   crews              number of crews (= FOS areas) at the facility
 #   techs_per_crew     ground techs per crew (excludes the FOS)
@@ -217,3 +216,13 @@ capacity_planner:
     "E":   { crews: 7, techs_per_crew: 5.714285714285714, drone_techs: 3, drone_offload_pct: 0, drone_air_offload_pct: 0 }   # East
     "Wm": { crews: 5, techs_per_crew: 5, drone_techs: 4, drone_offload_pct: 0, drone_air_offload_pct: 0 }   # West Maple Grove
   osrm_url: "https://mmcd-osrm.alex-dyakin.com"
+
+# =============================================================================
+# Public-facing app settings
+# =============================================================================
+
+public_works:
+  timezone: "America/Chicago"
+  keep_last_good_connection: 12   # how long to keep the last good response, in hours
+  stale_after_days: 4
+  work_types: [helicopter, drone]

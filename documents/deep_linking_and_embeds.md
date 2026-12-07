@@ -451,37 +451,6 @@ this scenario** button (see "Sharing a What-If scenario" below).
 
 Example: `.../capacity_planner/?tabs=whatif&wi_facility=Sr&wi_rate_scope=FAC`
 
-#### Sharing a What-If scenario
-
-Build a scenario (promote and move sections, change settings, pan the map), press **Copy link
-to this scenario**, and send the link. Whoever opens it lands on the What-If tab with the same
-sections promoted or moved, the same settings and staffing table, and the same map view. They
-get an **editable copy**: their changes are never saved to your link, and they can press Copy
-link to make their own.
-
-- **Nothing is stored on the server.** The link carries the scenario itself in `s`
-  (base64url of gzipped JSON), so it never expires and survives rebuilds. A bitmap per
-  destination over the sorted section list keeps it short: about 800 characters for a 286-section
-  move with settings; 300 scattered sections about 500.
-- **What it saves:** the promoted / moved sections and where they go, every What-If input in
-  the table above (except the three per-facility staffing boxes, which come from the staffing
-  table), the whole staffing table (crews, techs per crew, drone techs, offload %), the map
-  centre and zoom, the date, and a data stamp (number of P1 / P2 sections).
-- **Numbers are recalculated from the live database when the link is opened**, not frozen. If the
-  P1 / P2 section counts differ from the stamp, a banner says the data changed since the link was
-  made.
-- **If the section list itself changed** (sections added or removed), the link says it can't be
-  restored and the planner opens at its starting point, instead of putting changes on the wrong
-  sections.
-- Explicit URL params next to `s` win over what the link saved (e.g. `...&s=...&wi_metric=air_sites`).
-- A damaged, truncated or tampered `s` shows "damaged or incomplete" and is otherwise ignored.
-  It is only ever parsed as size-limited JSON (never unserialized), and every value is validated.
-- Links over about 2,000 characters can be cut off by chat and email apps; the page warns, and the
-  **Download changed sections (CSV)** button is the alternative.
-- Plumbing: `shared/url_state_helpers.R` `wire_deep_links(expand_state = fn)` lets an app turn the
-  parsed URL into a fuller state once before it is applied; capacity_planner uses it to restore
-  the scenario (`expand_share()` in `app.R`; pack / token functions in `display_functions.R`).
-
 ### Admin Tools — `/test-app/` (nothing auto-loads)
 
 | Param | Options |
@@ -539,5 +508,29 @@ Examples:
 - `http://localhost:3838/embed/?app=cattail_treatments&view=historical&hist_status_metric=treated&group_by=foreman`
 - `http://localhost:3838/embed/?app=control_efficacy&view=bioassay&bio_comparison=window` (bioassay % inhibition)
 
+
+---
+
+## 5. "Where we're working" page — `/public_test/working_today.html`
+
+A static page (no login) fed by `GET /v1/public/work-today/current`. One URL parameter picks
+what is shown, so the map and the lists can be embedded separately:
+
+| URL | Shows |
+|---|---|
+| `/public_test/working_today.html` | the whole page: map, legend and lists |
+| `/public_test/working_today.html?view=map` | just the map and its legend (fills the frame; carries a hidden text version for screen readers) |
+| `/public_test/working_today.html?view=lists` | just the lists of towns by work type |
+
+```html
+<iframe src="https://metrics.mmcd.org/public_test/working_today.html?view=map"
+        title="Map of towns where MMCD drone and helicopter work is planned"
+        width="100%" height="520" style="border:0"></iframe>
+<iframe src="https://metrics.mmcd.org/public_test/working_today.html?view=lists"
+        title="Towns where MMCD drone and helicopter work is planned"
+        width="100%" height="480" style="border:0"></iframe>
+```
+
+- Give every `<iframe>` a `title` (WCAG 4.1.2): the page can't set it for the site that embeds it.
 
 ---

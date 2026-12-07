@@ -358,7 +358,8 @@ test_that("stat boxes: decorative icon, named info button, no nested controls", 
 # =============================================================================
 
 test_that("static pages link the shared assets and have the page landmarks", {
-  pages <- c(file.path(root, "index.html"), file.path(root, "apps", "about", "index.html"))
+  pages <- c(file.path(root, "index.html"), file.path(root, "apps", "about", "index.html"),
+             file.path(root, "apps", "public_test", "working_today.html"))
   for (page in pages) {
     html <- paste(readLines(page, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
     expect_true(grepl("shared/assets/accessibility.css", html, fixed = TRUE), info = page)

@@ -41,6 +41,8 @@ pr <- mount_route(pr, "/v1/public/data/treatments",    "treatments.R")
 pr <- mount_route(pr, "/v1/public/data/surveillance",  "surveillance.R")
 pr <- mount_route(pr, "/v1/public/data/inspections",   "inspections.R")
 pr <- mount_route(pr, "/v1/private/drone",             "drone.R")
+pr <- mount_route(pr, "/v1/public/work-today",  "public_work.R")
+pr <- mount_route(pr, "/v1/private/work-today", "public_work_private.R")
 
 message("[api] All data routes mounted")
 

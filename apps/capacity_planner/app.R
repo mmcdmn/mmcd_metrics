@@ -1910,7 +1910,16 @@ server <- function(input, output, session) {
   })
   wi_workload_fos_df <- reactive({
     cmp <- wi_cmp_fos(); req(nrow(cmp) > 0)
-    chg_table(cmp, "FOS area")
+    out <- chg_table(cmp, "FOS area")
+    # the facility's whole P1, before -> after (the "All of" row counts only what changed)
+    tot <- as.list(setNames(rep("-", ncol(out)), names(out)))
+    tot[[1]] <- paste(input$wi_drill, "total P1 (before \u2192 after)")
+    for (k in SCENARIO_METRICS) {
+      h <- paste("+", capacity_col_label(k))
+      if (h %in% names(out)) tot[[h]] <- paste0(fmt_n(cmp[[paste0(k, "_before")]][1]), " \u2192 ",
+                                                fmt_n(cmp[[paste0(k, "_after")]][1]))
+    }
+    rbind(out, as.data.frame(tot, check.names = FALSE, stringsAsFactors = FALSE))
   })
   live_dt("wi_workload_fos", wi_workload_fos_df,
           build = function(d) capacity_dt(d, left = 1, rownames = FALSE, selection = "none",

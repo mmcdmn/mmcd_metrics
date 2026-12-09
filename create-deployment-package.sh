@@ -566,5 +566,3 @@ ls -1 apps/ | sed 's/^/   - /'
 # Cleanup
 rm -rf $DEPLOY_DIR
 
-echo ""
-echo "✨ Ready to send to hostdash team!"

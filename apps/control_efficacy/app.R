@@ -794,18 +794,6 @@ server <- function(input, output, session) {
                     bg_color = status_colors["unknown"], icon = icon("chart-bar"))
   })
 
-  output$efficacy_invalid_count <- renderUI({
-    data <- efficacy_data_raw()
-    n_invalid <- 0
-    if (!is.null(data) && "is_invalid" %in% names(data)) {
-      inv_rows <- data[data$is_invalid == TRUE, ]
-      if (nrow(inv_rows) > 0) {
-        n_invalid <- length(unique(inv_rows$sitecode))
-      }
-    }
-
-  })
-
   output$efficacy_median_reduction <- renderUI({
     data <- efficacy_data_filtered()
     med <- 0
@@ -830,7 +818,7 @@ server <- function(input, output, session) {
     }
     status_colors <- get_status_colors(theme = input$color_theme)
     color <- if (avg >= 80) status_colors["active"] else if (avg >= 50) status_colors["needs_action"] else status_colors["needs_treatment"]
-    create_stat_box(value = paste0(avg, "%"), title = "Mean % Reduction",
+    create_stat_box(value = paste0(avg, "%"), title = "Average % Reduction",
                     bg_color = color, icon = icon("calculator"))
   })
 

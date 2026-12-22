@@ -290,7 +290,7 @@ control_efficacy_ui <- function() {
               br(),
               fluidRow(
                 column(3, uiOutput("efficacy_valid_count")),
-                column(3, uiOutput("efficacy_invalid_count")),
+                column(3, uiOutput("efficacy_mean_reduction")),
                 column(3, uiOutput("efficacy_median_reduction")),
                 column(3, uiOutput("efficacy_pct_above_80"))
               ),

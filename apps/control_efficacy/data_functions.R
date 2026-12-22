@@ -22,25 +22,16 @@ library(RPostgres)
 #' @return Data frame with columns: inspdate, facility, foreman, sitecode, 
 #'         action, numdip, diphabitat, acres, matcode, pkey_pg, insptime
 load_treatment_data <- function(start_date, end_date, facility_filter = "all", matcode_filter = "all") {
-  
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  
-  tryCatch({
-    # Query for air treatments (action = 'A')
-    # Use gis_sectcode for facility and zone (100% coverage vs ~78% from loc table)
-    # CRITICAL: dblarv_insptrt_current = current year ONLY, dblarv_insptrt_archive = past years
-    
+  tryCatch(with_db(function(con) {
     current_year <- as.integer(format(Sys.Date(), "%Y"))
     start_year <- as.integer(format(as.Date(start_date), "%Y"))
     end_year <- as.integer(format(as.Date(end_date), "%Y"))
-    
+
     need_archive <- start_year < current_year
     need_current <- end_year >= current_year
-    
-    # Build single query with UNION ALL when needed
+
     base_select <- "
-      SELECT 
+      SELECT
         insp.inspdate,
         gis.fac_for_air AS facility,
         gis.zone,
@@ -59,11 +50,11 @@ load_treatment_data <- function(start_date, end_date, facility_filter = "all", m
       FROM %s insp
       LEFT JOIN gis_sectcode gis ON gis.sectcode = LEFT(insp.sitecode, 7)
       LEFT JOIN mattype_list_targetdose mat ON insp.matcode = mat.matcode
-      WHERE insp.action = 'A' 
+      WHERE insp.action = 'A'
         AND insp.inspdate >= '%s'
         AND insp.inspdate <= '%s'
     "
-    
+
     queries <- c()
     if (need_current) {
       queries <- c(queries, sprintf(base_select, "dblarv_insptrt_current", start_date, end_date))
@@ -71,36 +62,25 @@ load_treatment_data <- function(start_date, end_date, facility_filter = "all", m
     if (need_archive) {
       queries <- c(queries, sprintf(base_select, "dblarv_insptrt_archive", start_date, end_date))
     }
-    
+
     query <- paste(queries, collapse = " UNION ALL ")
     treatments <- dbGetQuery(con, query)
-    safe_disconnect(con)
-    
+
     if (!is.null(treatments) && nrow(treatments) > 0) {
       treatments$inspdate <- as.Date(treatments$inspdate)
-      
-      # Filter by facility if selected
       if (facility_filter != "all") {
         treatments <- treatments[treatments$facility == facility_filter, ]
       }
-      
-      # Filter by matcode if selected
       if (matcode_filter != "all") {
         treatments <- treatments[treatments$matcode == matcode_filter, ]
       }
-      
-      return(treatments)
+      treatments
     } else {
-      return(NULL)
+      NULL
     }
-    
-  }, error = function(e) {
-    cat("Error loading treatment data: ", e$message, "\n", file = stderr())
+  }), error = function(e) {
     message("Error loading treatment data: ", e$message)
-    if (exists("con") && !is.null(con)) {
-      try(safe_disconnect(con), silent = TRUE)
-    }
-    return(NULL)
+    NULL
   })
 }
 
@@ -118,25 +98,18 @@ load_checkback_data <- function(treated_sites, start_date, end_date) {
     return(NULL)
   }
   
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  
-  tryCatch({
-    # Query for checkback inspections at treated sites
-    # Action code: '4' = checkback inspection (post-treatment)
+  tryCatch(with_db(function(con) {
     current_year <- as.integer(format(Sys.Date(), "%Y"))
     start_year <- as.integer(format(as.Date(start_date), "%Y"))
     end_year <- as.integer(format(as.Date(end_date), "%Y"))
-    
+
     need_archive <- start_year < current_year
     need_current <- end_year >= current_year
-    
-    # Build site list for IN clause
+
     site_list <- paste0("'", paste(treated_sites, collapse = "','"), "'")
-    
-    # Build single query with UNION ALL when needed
+
     base_select <- "
-      SELECT 
+      SELECT
         insp.inspdate,
         insp.insptime,
         gis.facility,
@@ -156,7 +129,7 @@ load_checkback_data <- function(treated_sites, start_date, end_date) {
         AND insp.inspdate >= '%s'
         AND insp.inspdate <= '%s'
     "
-    
+
     queries <- c()
     if (need_current) {
       queries <- c(queries, sprintf(base_select, "dblarv_insptrt_current", site_list, start_date, end_date))
@@ -164,24 +137,19 @@ load_checkback_data <- function(treated_sites, start_date, end_date) {
     if (need_archive) {
       queries <- c(queries, sprintf(base_select, "dblarv_insptrt_archive", site_list, start_date, end_date))
     }
-    
+
     query <- paste(queries, collapse = " UNION ALL ")
     checkbacks <- dbGetQuery(con, query)
-    safe_disconnect(con)
-    
+
     if (nrow(checkbacks) > 0) {
       checkbacks$inspdate <- as.Date(checkbacks$inspdate)
-      return(checkbacks)
+      checkbacks
     } else {
-      return(NULL)
+      NULL
     }
-    
-  }, error = function(e) {
+  }), error = function(e) {
     message("Error loading checkback data: ", e$message)
-    if (exists("con") && !is.null(con)) {
-      try(safe_disconnect(con), silent = TRUE)
-    }
-    return(NULL)
+    NULL
   })
 }
 
@@ -204,24 +172,18 @@ load_species_data_for_samples <- function(sample_ids, start_date, end_date) {
     return(NULL)
   }
   
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  
-  tryCatch({
-    # Determine which tables to query based on date range
+  tryCatch(with_db(function(con) {
     current_year <- as.integer(format(Sys.Date(), "%Y"))
     start_year <- as.integer(format(as.Date(start_date), "%Y"))
     end_year <- as.integer(format(as.Date(end_date), "%Y"))
-    
+
     need_archive <- start_year < current_year
     need_current <- end_year >= current_year
-    
-    # Build sample list for IN clause
+
     sample_list <- paste0("'", paste(unique(sample_ids), collapse = "','"), "'")
-    
-    # Build query with UNION ALL when needed
+
     base_select <- "
-      SELECT 
+      SELECT
         spp.sampnum_yr,
         spp.spp,
         spp.per as count,
@@ -234,7 +196,7 @@ load_species_data_for_samples <- function(sample_ids, start_date, end_date) {
       LEFT JOIN %s samp ON spp.sampnum_yr = samp.sampnum_yr
       WHERE spp.sampnum_yr IN (%s)
     "
-    
+
     queries <- c()
     if (need_current) {
       queries <- c(queries, sprintf(base_select, "dblarv_species_current", "dblarv_sample_current", sample_list))
@@ -242,11 +204,10 @@ load_species_data_for_samples <- function(sample_ids, start_date, end_date) {
     if (need_archive) {
       queries <- c(queries, sprintf(base_select, "dblarv_species_archive", "dblarv_sample_archive", sample_list))
     }
-    
+
     query <- paste(queries, collapse = " UNION ALL ")
     species_data <- dbGetQuery(con, query)
-    safe_disconnect(con)
-    
+
     if (!is.null(species_data) && nrow(species_data) > 0) {
       # Aggregate species for each sample
       # Create formatted species strings like "Ae. vexans (90%), Cu. pipiens (10%)"
@@ -298,17 +259,13 @@ load_species_data_for_samples <- function(sample_ids, start_date, end_date) {
         ) %>%
         select(sampnum_yr, species_composition, redblue, missing)
       
-      return(species_summary)
+      species_summary
     } else {
-      return(NULL)
+      NULL
     }
-    
-  }, error = function(e) {
+  }), error = function(e) {
     message("Error loading species data: ", e$message)
-    if (exists("con") && !is.null(con)) {
-      try(safe_disconnect(con), silent = TRUE)
-    }
-    return(NULL)
+    NULL
   })
 }
 
@@ -328,10 +285,7 @@ load_site_inspections <- function(treated_sites, start_date, end_date) {
 
   if (is.null(treated_sites) || length(treated_sites) == 0) return(NULL)
 
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-
-  tryCatch({
+  tryCatch(with_db(function(con) {
     current_year <- as.integer(format(Sys.Date(), "%Y"))
     start_year <- as.integer(format(as.Date(start_date), "%Y"))
     end_year <- as.integer(format(as.Date(end_date), "%Y"))
@@ -370,19 +324,16 @@ load_site_inspections <- function(treated_sites, start_date, end_date) {
 
     query <- paste(queries, collapse = " UNION ALL ")
     inspections <- dbGetQuery(con, query)
-    safe_disconnect(con)
 
     if (nrow(inspections) > 0) {
       inspections$inspdate <- as.Date(inspections$inspdate)
-      return(inspections)
+      inspections
     } else {
-      return(NULL)
+      NULL
     }
-
-  }, error = function(e) {
+  }), error = function(e) {
     message("Error loading site inspections: ", e$message)
-    if (exists("con") && !is.null(con)) try(safe_disconnect(con), silent = TRUE)
-    return(NULL)
+    NULL
   })
 }
 

@@ -411,6 +411,23 @@ contrast_text_color <- function(bg_color, dark = "#1a1a1a", light = "#ffffff") {
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
 # =============================================================================
+# SHARED GGPLOT THEME
+# =============================================================================
+
+mmcd_theme <- function(title_size = 18, axis_title_size = 14, axis_text_size = 13,
+                       legend_text_size = 14, legend_position = "bottom") {
+  theme_minimal() +
+    theme(
+      plot.title    = element_text(face = "bold", size = title_size),
+      axis.title    = element_text(face = "bold", size = axis_title_size),
+      axis.text     = element_text(size = axis_text_size),
+      legend.title  = element_blank(),
+      legend.text   = element_text(size = legend_text_size),
+      legend.position = legend_position
+    )
+}
+
+# =============================================================================
 # EXPORT NOTE
 # =============================================================================
 # This file is sourced by db_helpers.R

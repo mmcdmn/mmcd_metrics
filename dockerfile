@@ -65,6 +65,8 @@ COPY nginx.conf /etc/nginx/nginx.conf
 COPY lua /etc/nginx/lua
 COPY startup.sh /startup.sh
 
+RUN sed -i 's/\r$//' /startup.sh /srv/api/*.sh 2>/dev/null || true
+
 # Make startup script executable, set ownership, create required dirs
 RUN chmod +x /startup.sh && \
     chown -R shiny:shiny /srv/shiny-server && \

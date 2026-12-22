@@ -14,9 +14,12 @@
 # =============================================================================
 
 .db_helpers_dir <- local({
-  ofile <- tryCatch(sys.frame(1)$ofile, error = function(e) NULL)
-  if (!is.null(ofile)) return(dirname(ofile))
-  for (p in c("shared", "../../shared", "../shared", "../../../shared")) {
+  for (i in seq_len(sys.nframe())) {
+    f <- tryCatch(sys.frame(i)$ofile, error = function(e) NULL)
+    if (!is.null(f) && grepl("db_helpers\\.R$", f)) return(dirname(f))
+  }
+  for (p in c("shared", "../../shared", "../shared", "../../../shared",
+              "/srv/shiny-server/shared")) {
     if (file.exists(file.path(p, "db_connection.R"))) return(p)
   }
   "."

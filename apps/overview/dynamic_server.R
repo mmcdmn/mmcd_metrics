@@ -6,8 +6,10 @@
 # This file sources supporting modules then defines the main server builder.
 
 .ds_dir <- local({
-  ofile <- tryCatch(sys.frame(1)$ofile, error = function(e) NULL)
-  if (!is.null(ofile)) return(dirname(ofile))
+  for (i in seq_len(sys.nframe())) {
+    f <- tryCatch(sys.frame(i)$ofile, error = function(e) NULL)
+    if (!is.null(f) && grepl("dynamic_server\\.R$", f)) return(dirname(f))
+  }
   for (p in c("apps/overview", "../../apps/overview", "../apps/overview",
               "../overview", ".", "/srv/shiny-server/apps/overview")) {
     if (file.exists(file.path(p, "overview_cache.R"))) return(p)

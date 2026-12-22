@@ -144,20 +144,11 @@ server <- function(input, output, session) {
   # Filter and aggregate data reactively
   observe({
     if (!is.null(values$raw_data)) {
-      # Determine zone filter based on zone_display setting
-      zone_filter <- switch(input$zone_display,
-        "p1" = "1",
-        "p2" = "2", 
-        "separate" = c("1", "2"),
-        "combined" = c("1", "2")
-      )
-      
-      # Determine if zones should be combined for aggregation
-      combine_zones <- input$zone_display != "separate"
-      
+      zone <- parse_zone_selection(input$zone_display)
+
       values$filtered_data <- apply_data_filters(
         data = values$raw_data,
-        zone_filter = zone_filter,
+        zone_filter = zone$zone_filter,
         facility_filter = if("all" %in% input$facility_filter || is.null(input$facility_filter)) "all" else input$facility_filter
       )
       
@@ -437,9 +428,8 @@ server <- function(input, output, session) {
       data.frame()
     }
 
-    combine_zones <- input$zone_display != "separate"
     metric_type <- if (is.null(input$display_metric_type)) "sites" else input$display_metric_type
-    create_current_progress_chart(sites_data, input$group_by, input$progress_chart_type, combine_zones, metric_type, theme = current_theme())
+    create_current_progress_chart(sites_data, input$group_by, input$progress_chart_type, parse_zone_selection(input$zone_display)$combine_zones, metric_type, theme = current_theme())
   })
   
   # Charts that need implementation
@@ -530,7 +520,7 @@ server <- function(input, output, session) {
         display_metric = hist_status_metric,
         start_date = start_date,
         end_date = end_date,
-        combine_zones = zone_display != "separate",
+        combine_zones = parse_zone_selection(zone_display)$combine_zones,
         metric_type = metric_type,
         theme = color_theme,
         facility_filter = if("all" %in% facility_filter || is.null(facility_filter)) "all" else facility_filter,

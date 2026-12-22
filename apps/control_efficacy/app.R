@@ -974,22 +974,31 @@ server <- function(input, output, session) {
                     bg_color = status_colors["needs_action"], icon = icon("clock"))
   })
 
-  output$bio_median_inhibition <- renderUI({
+  # Median and mean share one colour rule: >= 90 good, >= 70 needs action, else needs treatment.
+  inhibition_stat_box <- function(summary_fn, title, box_icon) {
     data <- bioassay_data_filtered()
-    med <- 0
+    value <- 0
     if (!is.null(data) && any(!is.na(data$pct_inhibition))) {
-      med <- round(median(data$pct_inhibition, na.rm = TRUE), 1)
+      value <- round(summary_fn(data$pct_inhibition, na.rm = TRUE), 1)
     }
     status_colors <- get_status_colors(theme = input$color_theme)
-    color <- if (med >= 90) {
+    color <- if (value >= 90) {
       status_colors["active"]
-    } else if (med >= 70) {
+    } else if (value >= 70) {
       status_colors["needs_action"]
     } else {
       status_colors["needs_treatment"]
     }
-    create_stat_box(value = paste0(med, "%"), title = "Median % Inhibition",
-                    bg_color = color, icon = icon("chart-line"))
+    create_stat_box(value = paste0(value, "%"), title = title,
+                    bg_color = color, icon = icon(box_icon))
+  }
+
+  output$bio_median_inhibition <- renderUI({
+    inhibition_stat_box(median, "Median % Inhibition", "chart-line")
+  })
+
+  output$bio_mean_inhibition <- renderUI({
+    inhibition_stat_box(mean, "Average % Inhibition", "calculator")
   })
 
   output$bio_past_expiry_count <- renderUI({

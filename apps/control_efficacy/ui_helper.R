@@ -317,10 +317,11 @@ control_efficacy_ui <- function() {
               "Bioassay Efficacy", value = "bioassay",
               br(),
               fluidRow(
-                column(3, uiOutput("bio_total_count")),
-                column(3, uiOutput("bio_pending_count")),
+                column(2, uiOutput("bio_total_count")),
+                column(2, uiOutput("bio_pending_count")),
                 column(3, uiOutput("bio_median_inhibition")),
-                column(3, uiOutput("bio_past_expiry_count"))
+                column(3, uiOutput("bio_mean_inhibition")),
+                column(2, uiOutput("bio_past_expiry_count"))
               ),
               br(),
               div(class = "alert alert-info", role = "note",

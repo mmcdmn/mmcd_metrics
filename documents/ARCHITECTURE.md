@@ -18,8 +18,6 @@ mmcd_metrics/
 │   ├── app_libraries.R           # Shared library loading
 │   ├── app_cache.R               # Application-level caching
 │   ├── redis_cache.R             # Redis cache integration
-│   ├── sync_all_docs.R           # Documentation sync (NOTES.md → NOTES.html)
-│   ├── sync_all_docs.sh          # Bash wrapper for sync
 │   ├── SHARED_RESOURCES.md       # Shared module documentation
 │   ├── assets/                   # Shared icons and images
 │   │   ├── adult.png             # Favicon and mosquito app icon

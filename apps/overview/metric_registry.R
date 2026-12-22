@@ -131,9 +131,9 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • Wet catch basins only (status_udw = 'W')<br>
                          • All facilities<br>
                          • Zone filter from dropdown"),
-      load_params = list(expiring_days = 7)
+      load_params = list(expiring_days = get_metric_default("catch_basin", "expiring_days", 7))
     ),
-    
+
     # =========================================================================
     # FLOODWATER CATEGORY - Drone, Ground Prehatch
     # =========================================================================
@@ -166,9 +166,9 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • All facilities, all foremen<br>
                          • Prehatch only: YES<br>
                          • Zone filter from dropdown"),
-      load_params = list(expiring_days = 7)
+      load_params = list(expiring_days = get_metric_default("drone", "expiring_days", 7))
     ),
-    
+
     ground_prehatch = list(
       id = "ground_prehatch",
       display_name = "Ground Prehatch",
@@ -197,9 +197,9 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • Prehatch sites only<br>
                          • All facilities<br>
                          • Zone filter from dropdown"),
-      load_params = list(expiring_days = 7)
+      load_params = list(expiring_days = get_metric_default("ground_prehatch", "expiring_days", 7))
     ),
-    
+
     air_sites = list(
       id = "air_sites",
       display_name = "Red Air Sites",
@@ -235,7 +235,7 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • Active Treatment + Needs Treatment<br>
                          • All facilities<br>
                          • Zone filter from dropdown"),
-      load_params = list(expiring_days = 7, priority_filter = c("RED"))
+      load_params = list(expiring_days = get_metric_default("air_sites", "expiring_days", 7), priority_filter = c("RED"))
     ),
     
     structure = list(
@@ -266,9 +266,9 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • Status: W, U (Wet, Unknown)<br>
                          • Priority: All<br>
                          • Zone filter from dropdown"),
-      load_params = list(expiring_days = 7)
+      load_params = list(expiring_days = get_metric_default("structure", "expiring_days", 7))
     ),
-    
+
     vector_index = list(
       id = "vector_index",
       display_name = "Vector Index",
@@ -309,7 +309,7 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • Click to open trap surveillance map"),
       click_redirect = "/trap_surveillance/",  # Redirect to trap surveillance app on click
       load_params = list(
-        expiring_days = 0,
+        expiring_days = get_metric_default("vector_index", "expiring_days", 0),
         spp_name = "Total_Cx_vectors",
         infection_metric = "mle"
       )
@@ -347,7 +347,7 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • Needs Treatment: Sites requiring treatment<br>
                          • All facilities<br>
                          • Zone filter from dropdown"),
-      load_params = list(expiring_days = 30)  # Cattail treatments are seasonal
+      load_params = list(expiring_days = get_metric_default("cattail_treatments", "expiring_days", 30))
     ),
 
     # =========================================================================
@@ -389,7 +389,7 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • Current week vs 10-year average for same week<br>
                          • All facilities<br>
                          • Zone filter from dropdown"),
-      load_params = list(expiring_days = 30, species_filter = "Total_Ae_+_Cq")
+      load_params = list(expiring_days = get_metric_default("mosquito_monitoring", "expiring_days", 30), species_filter = "Total_Ae_+_Cq")
     ),
     
     suco = list(
@@ -514,7 +514,7 @@ get_metric_bg_color <- function(config, theme = getOption("mmcd.color.theme", "M
                          • A this-year sample drops to Missing on Jan 1<br>
                          • Zone filter from dropdown<br>
                          <a href='/inspections/' target='_blank' style='color:#93c5fd'>&#8599; See which sites are Missing</a>"),
-      load_params = list(expiring_days = 0)
+      load_params = list(expiring_days = get_metric_default("prehatch_coverage", "expiring_days", 0))
     )
   )
 }

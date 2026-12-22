@@ -17,7 +17,7 @@ if (!exists("get_db_connection", mode = "function")) {
 load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
                           start_year = NULL, end_year = NULL, include_geometry = FALSE,
                           facility_filter = "all", foreman_filter = "all", 
-                          zone_filter = c("1", "2"), expiring_days = 14,
+                          zone_filter = c("1", "2"), expiring_days = get_metric_default("catch_basin", "expiring_days", 7),
                           status_types = NULL, ...) {
   
   analysis_date <- as.Date(analysis_date)
@@ -27,10 +27,7 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
     return(load_historical_treatments(start_year, end_year, zone_filter))
   }
   
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-  
-  tryCatch({
+  tryCatch(with_db(function(con) {
     # Build facility filter clause using shared helper
     facility_clause <- ""
     if (is_valid_filter(facility_filter)) {
@@ -152,7 +149,6 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
        expiring_days, analysis_date, insptrt_source, analysis_date, foreman_where, zone_where)
     
     data <- dbGetQuery(con, query)
-    safe_disconnect(con)
     
     # Ensure numeric types
     data$total_count <- as.integer(data$total_count)
@@ -193,20 +189,16 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
     # Note: catch_basin is PRE-AGGREGATED for performance (50K+ sites)
     # Instead of is_active/is_expiring per site, we have active_count/expiring_count per sectcode
     # Set pre_aggregated flag so unified functions know to sum counts instead of counting rows
-    return(list(
+    list(
       sites = data,
       treatments = data,
       total_count = total_count,
-      pre_aggregated = TRUE  # Flag indicating counts are already aggregated
-    ))
-    
-  }, error = function(e) {
+      pre_aggregated = TRUE
+    )
+  }), error = function(e) {
     warning(paste("Error loading catch basin data:", e$message))
-    if (exists("con") && !is.null(con)) {
-      safe_disconnect(con)
-    }
-    return(list(sites = data.frame(), treatments = data.frame(), total_count = 0))
-  })
+    NULL
+  }) %||% list(sites = data.frame(), treatments = data.frame(), total_count = 0)
 }
 
 #' Apply filters to catch basin aggregated data - delegates to shared apply_standard_data_filters
@@ -387,10 +379,7 @@ process_catch_basin_data <- function(data, group_by = "facility", combine_zones 
 #' @return List with $treatments data frame containing inspdate, facility, zone columns
 #' @export
 load_historical_treatments <- function(start_year, end_year, zone_filter = c("1", "2")) {
-  con <- get_db_connection()
-  if (is.null(con)) return(list(sites = data.frame(), treatments = data.frame(), total_count = 0))
-  
-  tryCatch({
+  tryCatch(with_db(function(con) {
     # Build zone filter
     zone_condition <- ""
     if (!is.null(zone_filter) && length(zone_filter) > 0) {
@@ -470,24 +459,20 @@ load_historical_treatments <- function(start_year, end_year, zone_filter = c("1"
       treatments <- bind_rows(treatments, archive_data)
     }
     
-    safe_disconnect(con)
-    
     if (nrow(treatments) > 0) {
       treatments <- treatments %>% mutate(inspdate = as.Date(inspdate))
     }
-    
+
     cat("DEBUG: Total treatments loaded:", nrow(treatments), "\n")
-    
+
     # Return in standardized format matching other apps
     list(
       sites = data.frame(),
       treatments = treatments,
       total_count = nrow(treatments)
     )
-    
-  }, error = function(e) {
+  }), error = function(e) {
     warning(paste("Error loading catch basin historical treatments:", e$message))
-    if (!is.null(con)) safe_disconnect(con)
-    list(sites = data.frame(), treatments = data.frame(), total_count = 0)
-  })
+    NULL
+  }) %||% list(sites = data.frame(), treatments = data.frame(), total_count = 0)
 }

@@ -503,6 +503,8 @@ test_that("deleted files are not referenced in active code", {
   check_files <- c(
     "apps/overview/unified/app.R",
     "apps/overview/dynamic_server.R",
+    "apps/overview/overview_cache.R",
+    "apps/overview/overview_stat_boxes.R",
     "apps/overview/dynamic_ui.R",
     "apps/overview/data_functions.R",
     "apps/overview/historical_functions.R",

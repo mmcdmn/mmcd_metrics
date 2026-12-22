@@ -120,8 +120,10 @@ mmcd_metrics/
 │   ├── overview/                 # Unified overview dashboard
 │   │   ├── data_functions.R
 │   │   ├── display_functions.R
-│   │   ├── dynamic_server.R
+│   │   ├── dynamic_server.R      # Server builder (sources overview_cache + overview_stat_boxes)
 │   │   ├── dynamic_ui.R
+│   │   ├── overview_cache.R      # Cache envs, historical averages, dynamic color logic
+│   │   ├── overview_stat_boxes.R # Facility detail boxes, display helpers, summary stats
 │   │   ├── generate_cache.R
 │   │   ├── historical_cache.R
 │   │   ├── historical_functions.R

@@ -129,12 +129,7 @@ mmcd_metrics/
 │   │   ├── url_router.R
 │   │   ├── OVERVIEW_FRAMEWORK.md
 │   │   └── unified/
-│   ├── red_air_legacy/           # Legacy air treatment pipeline
-│   │   ├── app.R
-│   │   ├── air_status_functions.R
-│   │   ├── legacy_air_status_functions.R
-│   │   ├── optimized_air_status_functions.R
-│   │   └── flow_testing_functions.R
+│   ├── (red_air_legacy → archived to extra/)
 │   ├── section-cards/            # Printable section field cards
 │   │   ├── app.R
 │   │   ├── data_functions.R

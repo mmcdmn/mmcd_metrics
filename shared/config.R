@@ -37,7 +37,7 @@ find_config_path <- function() {
 
 #' Load and return the application configuration
 #' Reads config/app_config.yaml once, caches in memory for the R session.
-#' Falls back to hardcoded defaults if the file is missing.
+#' Returns an empty list if the file is missing (individual lookups have their own defaults).
 #'
 #' @param force_reload If TRUE, re-read from disk (default FALSE)
 #' @return Named list of configuration values
@@ -66,83 +66,9 @@ get_app_config <- function(force_reload = FALSE) {
     message("[config] yaml package not available — using hardcoded defaults")
   }
 
-  # Hardcoded defaults (mirrors the YAML structure exactly)
-  cfg <- list(
-    cache = list(
-      ttl = list(
-        historical_averages = 1209600L,
-        lookup_tables = 1209600L,
-        fos_drilldown = 604800L,
-        color_mappings = 604800L,
-        facility_historical = 86400L,
-        general = 300L,
-        db_queries = 120L,
-        charts = 120L,
-        stat_boxes = 120L
-      )
-    ),
-    thresholds = list(
-      # colors: intentionally absent. Status colors come from the theme
-      # (color_themes.R `indicators`) via get_indicator_colors(). Populating
-      # thresholds.colors in app_config.yaml overrides every theme.
-      historical = list(
-        default = list(direction = "higher_is_better", good = 0.9, warning = 0.8),
-        mosquito_monitoring = list(direction = "lower_is_better", good = 1.1, warning = 1.2)
-      ),
-      fixed_pct = list(
-        air_sites = list(direction = "higher_is_better", good = 85, warning = 60),
-        prehatch_coverage = list(direction = "higher_is_better", good = 51, warning = 41),
-        vector_index = list(direction = "lower_is_better", good = 30, warning = 60)
-      ),
-      pct_of_average = list(
-        mosquito_monitoring = list(direction = "lower_is_better", good = 110, warning = 130)
-      ),
-      goal = list(
-        suco = list(goal_per_facility = 12, num_facilities = 6,
-                    district_goal = 72, good = 6, warning = 4)
-      )
-    ),
-    descriptions = list(
-      drone = "Percent of Prehatch Drone acres with active treatment",
-      ground_prehatch = "Percent of Ground Prehatch acres with active treatment (excludes drone)",
-      air_sites = "Percent of red air sites that have received treatment for last brood",
-      prehatch_coverage = "Percent of ground Prehatch sites with a red bug sample in the last 5 years OR sampled this year (goal: 51%)",
-      catch_basin = "Percent of wet Catch Basins with active treatment",
-      structure = "Percent of wet structures with active treatment (needs better priority)",
-      vector_index = "Highest Vector Index - risk of getting bit by an infectious mosquito",
-      mosquito_monitoring = "Abundance of mosquitos found in traps across the district",
-      suco = "How close the field is to the weekly processing capacity of the lab (needs reworking)",
-      cattail_treatments = "Percent of cattail sites with perturban treatment - resets to zero in August",
-      cattail_inspections = "Starting in August, number of sites inspected for perturbans for this year only"
-    ),
-    wiki_links = list(
-      catch_basin = "", drone = "", ground_prehatch = "", air_sites = "",
-      structure = "", vector_index = "", cattail_treatments = "",
-      mosquito_monitoring = "", suco = "", cattail_inspections = "",
-      prehatch_coverage = ""
-    ),
-    display = list(
-      default_zone_filter = "P1 and P2 SEPARATE",
-      expiring_days_default = 3,
-      historical_year_range = 5
-    ),
-    metric_defaults = list(
-      structure = list(expiring_days = 7L),
-      catch_basin = list(expiring_days = 7L),
-      ground_prehatch = list(expiring_days = 7L),
-      drone = list(expiring_days = 7L),
-      air_sites = list(expiring_days = 7L, priority = "RED", larvae_threshold = 2L),
-      cattail_treatments = list(expiring_days = 30L),
-      mosquito_monitoring = list(expiring_days = 30L, species = "Total_Ae_+_Cq"),
-      vector_index = list(species = "Total_Cx_vectors", infection_metric = "mle")
-    ),
-    runtime = list(
-      route_ttl_seconds = 600,
-      max_workers = 3
-    )
-  )
+  cfg <- list()
   assign("config", cfg, envir = .config_env)
-  assign("config_path", "(defaults)", envir = .config_env)
+  assign("config_path", "(empty)", envir = .config_env)
   cfg
 }
 
@@ -175,14 +101,6 @@ get_cache_ttl <- function(name) {
     return(300L)
   }
   as.integer(val)
-}
-
-#' Get status indicator colors from config
-#' @return Named list with good, warning, alert hex colors
-#' @export
-get_status_indicator_colors <- function() {
-  cfg <- get_app_config()
-  cfg$thresholds$colors
 }
 
 #' Get threshold config for a specific color mode and metric

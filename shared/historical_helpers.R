@@ -141,3 +141,104 @@ expand_active_by_week <- function(data, fridays,
 }
 
 cat(" Historical helpers loaded successfully\n")
+
+# =============================================================================
+# HISTORICAL DATA HELPERS (moved from db_helpers.R)
+# =============================================================================
+
+apply_historical_group_labels <- function(data, group_by, show_zones_separately = FALSE, foreman_col = "foreman") {
+  if (is.null(data) || nrow(data) == 0) {
+    return(data)
+  }
+  
+  # Get lookup tables
+  facilities <- get_facility_lookup()
+  facility_map <- setNames(facilities$full_name, facilities$short_name)
+  foremen_lookup <- get_foremen_lookup()
+  foreman_map <- setNames(foremen_lookup$shortname, foremen_lookup$emp_num)
+  
+  # Build group labels based on grouping type
+  if (group_by == "facility" && "facility" %in% names(data)) {
+    data <- data %>%
+      mutate(
+        facility_display = ifelse(
+          facility %in% names(facility_map),
+          facility_map[facility],
+          facility
+        ),
+        group_label = if (show_zones_separately && "zone" %in% names(data)) {
+          paste0(facility_display, " P", zone)
+        } else {
+          facility_display
+        }
+      )
+  } else if (group_by == "foreman" && foreman_col %in% names(data)) {
+    foreman_values <- data[[foreman_col]]
+    data <- data %>%
+      mutate(
+        foreman_name = ifelse(
+          foreman_values %in% names(foreman_map),
+          foreman_map[as.character(foreman_values)],
+          paste("FOS", foreman_values)
+        ),
+        group_label = if (show_zones_separately && "zone" %in% names(data)) {
+          paste0(foreman_name, " P", zone)
+        } else {
+          foreman_name
+        }
+      )
+  } else if (group_by == "township" && "sitecode" %in% names(data)) {
+    data <- data %>%
+      mutate(
+        towncode = substr(sitecode, 1, 4),
+        group_label = if (show_zones_separately && "zone" %in% names(data)) {
+          paste0(towncode, " P", zone)
+        } else {
+          towncode
+        }
+      )
+  } else if (group_by == "mmcd_all") {
+    data <- data %>%
+      mutate(
+        group_label = if (show_zones_separately && "zone" %in% names(data)) {
+          paste0("All MMCD P", zone)
+        } else {
+          "All MMCD"
+        }
+      )
+  }
+  
+  return(data)
+}
+
+#' Summarize historical data by group and time period
+#'
+#' @param data Data frame with group_label and time_period columns
+#' @param metric Display metric: "treatments", "sites", "acres", "treatment_acres", "active_count", "active_acres"
+#' @return Summarized data frame with group_label, time_period, value columns
+summarize_historical_data <- function(data, metric) {
+  if (is.null(data) || nrow(data) == 0 || !"group_label" %in% names(data)) {
+    return(data.frame())
+  }
+  
+  grouped_data <- data %>%
+    group_by(group_label, time_period)
+  
+  if (metric == "treatments") {
+    summary_data <- grouped_data %>%
+      summarize(value = n(), .groups = "drop")
+  } else if (metric == "treatment_acres") {
+    summary_data <- grouped_data %>%
+      summarize(value = sum(acres, na.rm = TRUE), .groups = "drop")
+  } else if (metric %in% c("sites", "active_count")) {
+    summary_data <- grouped_data %>%
+      summarize(value = n_distinct(sitecode), .groups = "drop")
+  } else if (metric %in% c("site_acres", "acres", "active_acres")) {
+    summary_data <- grouped_data %>%
+      summarize(value = sum(acres, na.rm = TRUE), .groups = "drop")
+  } else {
+    summary_data <- data.frame()
+  }
+  
+  return(summary_data)
+}

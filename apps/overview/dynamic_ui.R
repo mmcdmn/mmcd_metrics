@@ -487,7 +487,7 @@ build_overview_ui <- function(overview_type = "district", include_historical = T
     div(style = "text-align: right; padding: 10px 20px; margin-top: 10px;",
       div(style = "display: inline-block; width: 180px;",
         selectInput("color_theme", "Color Theme:",
-                   choices = get_available_themes(),
+                   choices = get_theme_choices(),
                    selected = initial_theme)
       )
     )

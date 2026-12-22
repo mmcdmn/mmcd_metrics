@@ -91,7 +91,7 @@ ui <- accessible_page(
       h4("Display Options"),
       
       selectInput("color_theme", "Color Theme:",
-                  choices = get_available_themes(),
+                  choices = get_theme_choices(),
                   selected = "MMCD"),
       
       selectInput("graph_type", "Graph Type:",

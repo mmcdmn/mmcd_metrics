@@ -607,24 +607,6 @@ has_detail_boxes <- function(metric_id) {
 #' @param icon FontAwesome icon name
 #' @param y_label Y-axis label for charts
 #' @param bg_color Background color for stat box
-#' @param filter_info HTML description of filters
-#' @param load_params List of parameters for data loading
-#' @return The metric configuration
-#' @export
-create_metric_config <- function(id, display_name, icon, y_label, bg_color, 
-                                  filter_info = "", load_params = list()) {
-  list(
-    id = id,
-    display_name = display_name,
-    short_name = display_name,
-    icon = icon,
-    y_label = y_label,
-    bg_color = bg_color,
-    filter_info = if (is.character(filter_info)) HTML(filter_info) else filter_info,
-    load_params = load_params
-  )
-}
-
 # =============================================================================
 # OVERVIEW TYPES
 # =============================================================================

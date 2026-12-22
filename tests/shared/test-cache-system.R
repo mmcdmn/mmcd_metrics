@@ -427,17 +427,17 @@ test_that("lookup cache functions have correct signatures", {
   # We test by parsing the source files
   
   alt_paths <- c(
-    "../../shared/db_helpers.R",
-    "../shared/db_helpers.R",
-    "shared/db_helpers.R",
-    "/srv/shiny-server/shared/db_helpers.R"
+    "../../shared/db_connection.R",
+    "../shared/db_connection.R",
+    "shared/db_connection.R",
+    "/srv/shiny-server/shared/db_connection.R"
   )
   found <- NULL
   for (p in alt_paths) {
     if (file.exists(p)) { found <- p; break }
   }
-  skip_if(is.null(found), "db_helpers.R not found from test cwd")
-  
+  skip_if(is.null(found), "db_connection.R not found from test cwd")
+
   source_text <- paste(readLines(found), collapse = "\n")
   
   # These function definitions must exist

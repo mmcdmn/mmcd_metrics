@@ -65,10 +65,6 @@
 compute_mir_by_area_live <- function(yrwk, spp_code = NULL) {
   key <- paste0("live_mir_area:", yrwk, ":", spp_code %||% "all")
   .cache_live_infection(key, function() {
-    con <- get_db_connection()
-    if (is.null(con)) return(NULL)
-    on.exit(safe_disconnect(con))
-
     q <- sprintf(
       "SELECT COALESCE(v.viareaa, 'Out') AS viarea,
               SUM(CASE WHEN t.result = 'Pos' THEN 1 ELSE 0 END)::integer AS positive,
@@ -85,7 +81,7 @@ compute_mir_by_area_live <- function(yrwk, spp_code = NULL) {
       .LIVE_ALL_INSP, .live_pool_filters(spp_code), as.integer(yrwk)
     )
 
-    tryCatch({
+    with_db(function(con) tryCatch({
       d <- dbGetQuery(con, q)
       if (is.null(d) || nrow(d) == 0) return(NULL)
       d$mir  <- ifelse(d$total_mosquitoes > 0,
@@ -100,7 +96,7 @@ compute_mir_by_area_live <- function(yrwk, spp_code = NULL) {
       d
     }, error = function(e) {
       warning(paste("[live] MIR by area failed:", e$message)); NULL
-    })
+    }))
   })
 }
 
@@ -118,10 +114,6 @@ compute_mle_by_area_live <- function(yrwk, spp_code = NULL) {
       warning("[live] PooledInfRate not installed - cannot compute MLE fallback")
       return(NULL)
     }
-    con <- get_db_connection()
-    if (is.null(con)) return(NULL)
-    on.exit(safe_disconnect(con))
-
     q <- sprintf(
       "SELECT COALESCE(v.viareaa, 'Out') AS viarea,
               p.count AS pool_size,
@@ -135,7 +127,7 @@ compute_mle_by_area_live <- function(yrwk, spp_code = NULL) {
       .LIVE_ALL_INSP, .live_pool_filters(spp_code), as.integer(yrwk)
     )
 
-    tryCatch({
+    with_db(function(con) tryCatch({
       pools <- dbGetQuery(con, q)
       if (is.null(pools) || nrow(pools) == 0) return(NULL)
 
@@ -156,7 +148,7 @@ compute_mle_by_area_live <- function(yrwk, spp_code = NULL) {
       d
     }, error = function(e) {
       warning(paste("[live] MLE by area failed:", e$message)); NULL
-    })
+    }))
   })
 }
 
@@ -202,10 +194,6 @@ compute_mle_trend_live <- function(year) {
       warning("[live] PooledInfRate not installed - cannot compute MLE trend fallback")
       return(NULL)
     }
-    con <- get_db_connection()
-    if (is.null(con)) return(NULL)
-    on.exit(safe_disconnect(con))
-
     q <- sprintf(
       "SELECT calc_week_num(i.inspdate) AS yrwk,
               p.count AS pool_size,
@@ -220,7 +208,7 @@ compute_mle_trend_live <- function(year) {
       as.integer(year) * 100L, (as.integer(year) + 1L) * 100L
     )
 
-    tryCatch({
+    with_db(function(con) tryCatch({
       pools <- dbGetQuery(con, q)
       if (is.null(pools) || nrow(pools) == 0) return(NULL)
       pools$yrwk <- as.integer(pools$yrwk)
@@ -234,7 +222,7 @@ compute_mle_trend_live <- function(year) {
       d
     }, error = function(e) {
       warning(paste("[live] MLE trend failed:", e$message)); NULL
-    })
+    }))
   })
 }
 
@@ -243,10 +231,6 @@ compute_mle_trend_live <- function(year) {
 compute_mir_trend_live <- function(year) {
   key <- paste0("live_mir_trend:", year)
   .cache_live_infection(key, function() {
-    con <- get_db_connection()
-    if (is.null(con)) return(NULL)
-    on.exit(safe_disconnect(con))
-
     q <- sprintf(
       "SELECT calc_week_num(i.inspdate) AS yrwk,
               SUM(CASE WHEN t.result = 'Pos' THEN 1 ELSE 0 END)::integer AS positive,
@@ -264,7 +248,7 @@ compute_mir_trend_live <- function(year) {
       as.integer(year) * 100L, (as.integer(year) + 1L) * 100L
     )
 
-    tryCatch({
+    with_db(function(con) tryCatch({
       d <- dbGetQuery(con, q)
       if (is.null(d) || nrow(d) == 0) return(NULL)
       d$yrwk <- as.integer(d$yrwk)
@@ -281,6 +265,6 @@ compute_mir_trend_live <- function(year) {
       d
     }, error = function(e) {
       warning(paste("[live] MIR trend failed:", e$message)); NULL
-    })
+    }))
   })
 }

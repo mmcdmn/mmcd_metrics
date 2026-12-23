@@ -32,20 +32,13 @@ get_optimal_table_strategy <- function(date_range) {
     return(list(query_current = TRUE, query_archive = TRUE))
   }
   
-  con <- get_db_connection()
-  if (is.null(con)) {
-    return(list(query_current = TRUE, query_archive = TRUE))
-  }
-  
-  tryCatch({
+  tryCatch(with_db(function(con) {
     # Get year ranges for inspection tables
-    year_ranges <- get_historical_year_ranges(con, 
+    year_ranges <- get_historical_year_ranges(con,
                                                "public.dbadult_insp_current",
-                                               "public.dbadult_insp_archive", 
+                                               "public.dbadult_insp_archive",
                                                "inspdate")
-    
-    safe_disconnect(con)
-    
+
     # Extract years from date range
     start_year <- as.numeric(format(date_range[1], "%Y"))
     end_year <- as.numeric(format(date_range[2], "%Y"))
@@ -55,19 +48,16 @@ get_optimal_table_strategy <- function(date_range) {
     current_overlap <- length(intersect(requested_years, year_ranges$current_years)) > 0
     archive_overlap <- length(intersect(requested_years, year_ranges$archive_years)) > 0
     
-    return(list(
+    list(
       query_current = current_overlap,
       query_archive = archive_overlap,
       requested_years = requested_years,
       current_years = year_ranges$current_years,
       archive_years = year_ranges$archive_years
-    ))
-    
-  }, error = function(e) {
-    safe_disconnect(con)
-    # Fallback to querying both tables
-    return(list(query_current = TRUE, query_archive = TRUE))
-  })
+    )
+  }), error = function(e) {
+    NULL
+  }) %||% list(query_current = TRUE, query_archive = TRUE)
 }
 
 # Normalize a facility filter to what the SQL layer needs.
@@ -109,11 +99,7 @@ get_suco_data <- function(data_source = "all", date_range = NULL, return_species
   if (length(fac_code) == 1 && is.na(fac_code)) {
     return(data.frame())  # unknown facility: nothing can match
   }
-  con <- get_db_connection()
-  if (is.null(con)) {
-    return(data.frame())  # Return empty data frame if connection fails
-  }
-  
+  with_db(function(con) {
   # Use provided date range or default
   if (is.null(date_range) || length(date_range) != 2) {
     # Default to current year
@@ -200,7 +186,6 @@ ORDER BY s.id, h.startdate DESC NULLS LAST
   }
   
   if (length(all_data_parts) == 0) {
-    safe_disconnect(con)
     return(data.frame())
   }
   
@@ -232,7 +217,6 @@ ORDER BY s.id, h.startdate DESC NULLS LAST
   
   # Get species lookup
   species_lookup <- get_species_lookup()
-  safe_disconnect(con)
   
   if (nrow(all_data) == 0) {
     return(data.frame())
@@ -364,6 +348,7 @@ ORDER BY s.id, h.startdate DESC NULLS LAST
     
     return(final_data)
   }
+  }) %||% data.frame()
 }
 
 # Filter SUCO data based on UI inputs

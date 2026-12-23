@@ -52,10 +52,7 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
     include_archive <- TRUE
   }
   
-  con <- get_db_connection()
-  if (is.null(con)) return(list(sites = data.frame(), treatments = data.frame(), total_count = 0))
-  
-  tryCatch({
+  tryCatch(with_db(function(con) {
     analysis_year <- format(analysis_date, "%Y")
     
     # Load ground sites using the exact pattern from working app
@@ -128,7 +125,7 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
       ground_treatments <- bind_rows(ground_treatments, archive_treatments)
     }
     
-    safe_disconnect(con)
+
     
     # Convert data types
     if (nrow(ground_sites) > 0) {
@@ -139,7 +136,7 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
     # STANDARDIZED: sites MUST have is_active and is_expiring columns
     if (nrow(ground_treatments) > 0) {
       current_date <- as.Date(analysis_date)
-      expiring_days <- 7  # Default expiring window
+      expiring_days <- get_metric_default("ground_prehatch", "expiring_days", 7)
 
       # Latest treatment per site — carry inspdate + effect_days so the
       # PRE1ONLY-aware classifier runs AFTER joining to sites (which hold the
@@ -169,17 +166,15 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
     
     # Return STANDARDIZED format - sites ALWAYS has is_active, is_expiring
     # total_count comes from nrow(ground_sites) - the universe loaded initially
-    return(list(
+    list(
       sites = ground_sites,
       treatments = ground_treatments,
       total_count = nrow(ground_sites)
-    ))
-    
-  }, error = function(e) {
+    )
+  }), error = function(e) {
     warning(paste("Error loading raw data:", e$message))
-    if (!is.null(con)) safe_disconnect(con)
-    return(list(sites = data.frame(), treatments = data.frame(), total_count = 0))
-  })
+    NULL
+  }) %||% list(sites = data.frame(), treatments = data.frame(), total_count = 0)
 }
 
 #' Apply filters to ground prehatch data - delegates to shared apply_standard_data_filters
@@ -206,7 +201,7 @@ apply_data_filters <- function(data, facility_filter = NULL,
 # separately, so every refresh hit the database twice. Left NULL (the API
 # route's usage) the function loads its own copy as before.
 get_ground_prehatch_data <- function(zone_filter = c("1", "2"), analysis_date = Sys.Date(), 
-                                      expiring_days = 14, raw_data = NULL) {
+                                      expiring_days = get_metric_default("ground_prehatch", "expiring_days", 7), raw_data = NULL) {
   # Load raw data using the unified function
   if (is.null(raw_data)) {
     raw_data <- load_raw_data(analysis_date = analysis_date, include_archive = FALSE)
@@ -284,7 +279,7 @@ get_ground_prehatch_data <- function(zone_filter = c("1", "2"), analysis_date = 
 
 # Function to get site details data - uses same source as charts
 # See get_ground_prehatch_data() for why `raw_data` is accepted here.
-get_site_details_data <- function(expiring_days = 14, analysis_date = Sys.Date(),
+get_site_details_data <- function(expiring_days = get_metric_default("ground_prehatch", "expiring_days", 7), analysis_date = Sys.Date(),
                                   raw_data = NULL) {
   # Load raw data using the unified function - same as charts use
   if (is.null(raw_data)) {

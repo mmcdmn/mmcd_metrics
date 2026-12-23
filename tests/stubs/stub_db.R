@@ -74,19 +74,22 @@ if (!requireNamespace("leaflet", quietly = TRUE)) {
   cat("Mock leaflet functions created\n")
 }
 
-# Mock lookup functions
+# Mock lookup functions (schema matches real DB: emp_num/shortname/facility, short_name/full_name)
 get_foremen_lookup <- function() {
   data.frame(
-    foreman = c("8201", "8202", "8203", "8207", "0204", "7002"),
-    name = c("John Doe", "Jane Smith", "Bob Johnson", "Alice Brown", "Mike Wilson", "Sarah Davis"),
+    emp_num = c("8202", "8206", "8203", "8208", "8205", "8207", "8209", "2127", "0205"),
+    shortname = c("Andrew M.", "Gabi G.", "John K.", "Kathy B.", "S. Grant",
+                  "Shawn M.", "Vanessa", "Colette", "Abbey"),
+    facility = c("E", "E", "E", "E", "E", "E", "E", "MO", "N"),
     stringsAsFactors = FALSE
   )
 }
 
 get_facility_lookup <- function() {
   data.frame(
-    facility = c("E", "N", "W", "Wm", "Sj"),
-    name = c("East", "North", "West", "West plymouth", "South Jordan"),
+    short_name = c("E", "MO", "N", "Sj", "Sr", "Wm", "Wp"),
+    full_name = c("East", "Main Office", "North", "South Jordan",
+                  "South Rosemount", "West Maple Grove", "West Plymouth"),
     stringsAsFactors = FALSE
   )
 }
@@ -94,45 +97,45 @@ get_facility_lookup <- function() {
 # Mock display name functions that use the lookups
 get_foreman_display_names <- function(codes) {
   if (length(codes) == 0) return(character(0))
-  
+
   lookup <- get_foremen_lookup()
   result <- character(length(codes))
-  
+
   for (i in seq_along(codes)) {
     if (is.na(codes[i])) {
       result[i] <- "Unknown"
     } else {
-      match_row <- lookup[lookup$foreman == codes[i], ]
+      match_row <- lookup[lookup$emp_num == codes[i], ]
       if (nrow(match_row) > 0) {
-        result[i] <- match_row$name[1]
+        result[i] <- match_row$shortname[1]
       } else {
-        result[i] <- codes[i]  # Return original if not found
+        result[i] <- codes[i]
       }
     }
   }
-  
+
   result
 }
 
 get_facility_display_names <- function(codes) {
   if (length(codes) == 0) return(character(0))
-  
+
   lookup <- get_facility_lookup()
   result <- character(length(codes))
-  
+
   for (i in seq_along(codes)) {
     if (is.na(codes[i])) {
       result[i] <- "Unknown"
     } else {
-      match_row <- lookup[lookup$facility == codes[i], ]
+      match_row <- lookup[lookup$short_name == codes[i], ]
       if (nrow(match_row) > 0) {
-        result[i] <- match_row$name[1]
+        result[i] <- match_row$full_name[1]
       } else {
-        result[i] <- codes[i]  # Return original if not found
+        result[i] <- codes[i]
       }
     }
   }
-  
+
   result
 }
 

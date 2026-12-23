@@ -38,11 +38,7 @@ load_raw_data <- function(analysis_date = NULL,
                           start_year = NULL,
                           end_year = NULL,
                           ...) {
-  con <- get_db_connection()
-  if (is.null(con)) {
-    stop("Failed to connect to database")
-  }
-  
+  with_db(function(con) {
   # Default dates
   if (is.null(analysis_date)) analysis_date <- Sys.Date()
   analysis_date <- as.Date(analysis_date)
@@ -94,8 +90,6 @@ load_raw_data <- function(analysis_date = NULL,
   # Get goals from base table
   goals <- dbGetQuery(con, "SELECT facility, p1_totsitecount, p2_totsitecount FROM public.cattail_pctcomplete_base")
   goals <- goals %>% mutate(facility = trimws(facility))
-  
-  safe_disconnect(con)
   
   # Apply zone filter if provided
   if (!is.null(zone_filter)) {
@@ -203,13 +197,14 @@ load_raw_data <- function(analysis_date = NULL,
     treatments <- load_historical_treatments(start_year, end_year, analysis_date, zone_filter)
   }
   
-  return(list(
+  list(
     sites = sites,
     treatments = treatments,
     total_count = sum(sites$active_count, na.rm = TRUE),
     goal_count = sum(sites$total_count, na.rm = TRUE),
-    pre_aggregated = TRUE  # Data is already aggregated by facility/zone
-  ))
+    pre_aggregated = TRUE
+  )
+  })
 }
 
 #' Load historical treatment data for trending
@@ -219,9 +214,7 @@ load_raw_data <- function(analysis_date = NULL,
 #' @param zone_filter Zone filter
 #' @return Data frame with inspdate, facility, zone, value columns
 load_historical_treatments <- function(start_year, end_year, analysis_date, zone_filter = NULL) {
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-  
+  with_db(function(con) {
   query <- sprintf("
     WITH valid_sites AS (
       SELECT sitecode 
@@ -252,8 +245,7 @@ load_historical_treatments <- function(start_year, end_year, analysis_date, zone
   ", analysis_date, start_year, end_year, analysis_date, start_year, end_year, analysis_date)
   
   result <- dbGetQuery(con, query)
-  safe_disconnect(con)
-  
+
   if (nrow(result) > 0) {
     result <- result %>%
       mutate(
@@ -268,21 +260,18 @@ load_historical_treatments <- function(start_year, end_year, analysis_date, zone
     }
   }
   
-  return(result)
+  result
+  }) %||% data.frame()
 }
 
 #' Get cattail inspection goals
 #' @return Data frame with facility, p1_totsitecount, p2_totsitecount
 #' @export
 get_cattail_goals <- function() {
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-  
-  goals <- dbGetQuery(con, "SELECT facility, p1_totsitecount, p2_totsitecount FROM public.cattail_pctcomplete_base")
-  goals <- goals %>% mutate(facility = trimws(facility))
-  
-  safe_disconnect(con)
-  return(goals)
+  with_db(function(con) {
+    goals <- dbGetQuery(con, "SELECT facility, p1_totsitecount, p2_totsitecount FROM public.cattail_pctcomplete_base")
+    goals %>% mutate(facility = trimws(facility))
+  }) %||% data.frame()
 }
 
 #' Get progress summary by facility and zone

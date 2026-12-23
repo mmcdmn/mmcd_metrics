@@ -53,19 +53,15 @@ get_facility_condition_total <- function(facility_filter, structure_type_filter,
 # Function to get current structure treatment data (STANDARD FUNCTION - renamed from get_current_structure_data)
 load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
                           start_year = NULL, end_year = NULL, include_geometry = FALSE,
-                          expiring_days = 7, facility_filter = "all", foreman_filter = "all", 
+                          expiring_days = get_metric_default("structure", "expiring_days", 7), facility_filter = "all", foreman_filter = "all",
                           structure_type_filter = "all", priority_filter = "all", 
                           status_types = c("D", "W", "U"), zone_filter = c("1", "2")) {
-  con <- get_db_connection()
-  if (is.null(con)) return(list(sites = data.frame(), treatments = data.frame(), total_count = 0))
-  
+  tryCatch(with_db(function(con) {
   # Determine which tables have data for this analysis_date
   table_info <- get_table_strategy(analysis_date)
   if (table_info$query_archive) {
     include_archive <- TRUE
   }
-  
-  tryCatch({
     # Current mode: First get ALL structures from loc_cxstruct (the universe)
     # This ensures total_count matches what the individual app shows
     
@@ -201,8 +197,6 @@ WHERE trt.list_type = 'STR'
       current_treatments <- bind_rows(current_treatments, archive_treatments)
     }
     
-    safe_disconnect(con)
-    
     # Process treatments to get is_active status
     if (nrow(current_treatments) > 0) {
       current_treatments <- current_treatments %>%
@@ -247,17 +241,15 @@ WHERE trt.list_type = 'STR'
     
     # Return STANDARDIZED format
     # sites = ALL structures (universe), treatments = current treatments
-    return(list(
+    list(
       sites = all_structures,
       treatments = current_treatments,
       total_count = nrow(all_structures)
-    ))
-    
-  }, error = function(e) {
+    )
+  }), error = function(e) {
     warning(paste("Error loading current structure data:", e$message))
-    if (!is.null(con)) safe_disconnect(con)
-    return(list(sites = data.frame(), treatments = data.frame(), total_count = 0))
-  })
+    NULL
+  }) %||% list(sites = data.frame(), treatments = data.frame(), total_count = 0)
 }
 
 #' Apply filters to structure data - delegates to shared apply_standard_data_filters
@@ -277,10 +269,7 @@ apply_data_filters <- function(data, facility_filter = NULL,
 
 # Function to get historical structure treatment data
 get_historical_structure_data <- function(start_year = 2023, end_year = 2025, facility_filter = "all", structure_type_filter = "all", priority_filter = "all", status_types = c("D", "W", "U"), zone_filter = c("1", "2")) {
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-  
-  tryCatch({
+  tryCatch(with_db(function(con) {
     # Construct zone filter condition using gis_sectcode
     zone_condition <- ""
     if (!is.null(zone_filter) && length(zone_filter) > 0) {
@@ -378,28 +367,20 @@ AND (loc.enddate IS NULL OR loc.enddate > CURRENT_DATE)
     )
     
     total_count <- as.numeric(dbGetQuery(con, query_total_count)$total_count)
-    safe_disconnect(con)
-    
+
     # Combine and process data - return data frame directly (standardized format)
-    combined_data <- bind_rows(archive_data, current_data) %>%
+    bind_rows(archive_data, current_data) %>%
       mutate(inspdate = as.Date(inspdate),
              enddate = inspdate + effect_days)
-
-    return(combined_data)
-    
-  }, error = function(e) {
+  }), error = function(e) {
     warning(paste("Error loading historical structure data:", e$message))
-    if (!is.null(con)) safe_disconnect(con)
-    return(data.frame())
-  })
+    NULL
+  }) %||% data.frame()
 }
 
 # Function to get all structures for total counts
 get_all_structures <- function(facility_filter = "all", foreman_filter = "all", structure_type_filter = "all", priority_filter = "all", status_types = c("D", "W", "U"), zone_filter = c("1", "2")) {
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-  
-  tryCatch({
+  tryCatch(with_db(function(con) {
     # Get all active structures with zone, fosarea, and facility from gis_sectcode
     query <- sprintf(
       "
@@ -428,22 +409,19 @@ WHERE (loc.enddate IS NULL OR loc.enddate > CURRENT_DATE)
     )
     
     structures <- dbGetQuery(con, query)
-    safe_disconnect(con)
-    
+
     # Filter by zone and map facility names
     if (nrow(structures) > 0) {
       structures <- structures %>%
         filter(zone %in% zone_filter) %>%
         {map_facility_names(.)}
     }
-    
-    return(structures)
-    
-  }, error = function(e) {
+
+    structures
+  }), error = function(e) {
     warning(paste("Error loading structures:", e$message))
-    if (!is.null(con)) safe_disconnect(con)
-    return(data.frame())
-  })
+    NULL
+  }) %||% data.frame()
 }
 
 # Function to process and aggregate structure data by group
@@ -476,12 +454,13 @@ aggregate_structure_data <- function(structures, treatments, group_by = "facilit
     if (nrow(treatments) > 0) {
       treatments$township <- substr(treatments$sitecode, 1, 4)
     }
-    town_map <- tryCatch({
-      con <- get_db_connection()
-      lkp <- dbGetQuery(con, "SELECT towncode, city FROM lookup_towncode_name")
-      safe_disconnect(con)
-      setNames(lkp$city, lkp$towncode)
-    }, error = function(e) character(0))
+    town_map <- tryCatch(
+      with_db(function(con) {
+        lkp <- dbGetQuery(con, "SELECT towncode, city FROM lookup_towncode_name")
+        setNames(lkp$city, lkp$towncode)
+      }),
+      error = function(e) character(0)
+    )
   }
   
   # Create combined group for zone display

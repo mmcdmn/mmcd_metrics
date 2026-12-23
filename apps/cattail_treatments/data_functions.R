@@ -14,7 +14,7 @@ library(sf)
 # Function to load raw cattail treatment data (STANDARD FUNCTION)
 load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
                           start_year = NULL, end_year = NULL, include_geometry = FALSE,
-                          expiring_days = 7, facility_filter = "all", foreman_filter = "all", 
+                          expiring_days = get_metric_default("cattail_treatments", "expiring_days", 30), facility_filter = "all", foreman_filter = "all",
                           status_types = character(0), zone_filter = c("1", "2")) {
   
   # Handle NULL analysis_date
@@ -37,14 +37,7 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
   start_date <- as.Date(paste0(start_year, "-01-01"))
   end_date <- as.Date(paste0(end_year, "-12-31"))
   
-  tryCatch({
-    # Get database connection
-    con <- get_db_connection()
-    if (is.null(con)) {
-      warning("Could not connect to database")
-      return(NULL)
-    }
-    
+  tryCatch(with_db(function(con) {
     # Main cattail inspections query - filter for sites that had cattail inspections
     cattail_treatments_query <- "
       WITH breeding_sites AS (
@@ -142,8 +135,6 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
       include_archive          # $3
     ))
     
-    safe_disconnect(con)
-    
     # Create the state column - all sites are inspected, just need treatment_status
     cattail_sites <- cattail_sites %>%
       mutate(
@@ -224,17 +215,15 @@ load_raw_data <- function(analysis_date = Sys.Date(), include_archive = FALSE,
                             ifelse(!is.na(acres) & acres > 0, acres, 0)))
     
     # Return STANDARDIZED format
-    return(list(
+    list(
       sites = cattail_sites,
       treatments = treatments,
       total_count = nrow(cattail_sites)
-    ))
-    
-  }, error = function(e) {
+    )
+  }), error = function(e) {
     warning(paste("Error loading cattail data:", e$message))
-    if (!is.null(con)) safe_disconnect(con)
-    return(list(sites = data.frame(), treatments = data.frame(), total_count = 0))
-  })
+    NULL
+  }) %||% list(sites = data.frame(), treatments = data.frame(), total_count = 0)
 }
 
 # Function to load cattail treatment data
@@ -252,14 +241,7 @@ load_cattail_treatments <- function(analysis_date = NULL, current_year = NULL) {
     current_year <- year(analysis_date)
   }
   
-  tryCatch({
-    # Get database connection
-    con <- get_db_connection()
-    if (is.null(con)) {
-      warning("Could not connect to database")
-      return(data.frame())
-    }
-    
+  tryCatch(with_db(function(con) {
     # Treatments query - actions '3', 'A', and 'D' with improved cattail material codes
     # Filter by analysis_date to exclude future treatments
     treatments_query <- "
@@ -332,7 +314,6 @@ load_cattail_treatments <- function(analysis_date = NULL, current_year = NULL) {
     
     # Execute query with analysis_date parameter to filter out future treatments
     treatments <- dbGetQuery(con, treatments_query, list(analysis_date))
-    safe_disconnect(con)
     
     if (nrow(treatments) == 0) {
       return(data.frame())
@@ -365,13 +346,11 @@ load_cattail_treatments <- function(analysis_date = NULL, current_year = NULL) {
         inspdate = trtdate
       )
     
-    return(treatments)
-    
-  }, error = function(e) {
+    treatments
+  }), error = function(e) {
     warning(paste("Error loading cattail treatments:", e$message))
-    if (exists("con") && !is.null(con)) safe_disconnect(con)
-    return(data.frame())
-  })
+    NULL
+  }) %||% data.frame()
 }
 
 # Function to aggregate cattail treatment data with 3-state metrics

@@ -2,7 +2,6 @@
 # MMCD Metrics — Plumber REST API
 # =============================================================================
 # This is the ONLY file that defines the live API.
-# api/filters.R is a deprecated legacy file and is NOT run in the container.
 #
 # STARTED BY: startup.sh  (Rscript /srv/api/run_plumber.R)
 # INTERNAL PORT: 9000 (never exposed externally)

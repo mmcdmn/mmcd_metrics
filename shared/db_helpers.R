@@ -25,9 +25,9 @@
   "."
 })
 
-source(file.path(.db_helpers_dir, "db_connection.R"))
-source(file.path(.db_helpers_dir, "sql_helpers.R"))
-source(file.path(.db_helpers_dir, "lookup_functions.R"))
-source(file.path(.db_helpers_dir, "export_helpers.R"))
-source(file.path(.db_helpers_dir, "historical_helpers.R"))
+source(file.path(.db_helpers_dir, "db_connection.R"), local = TRUE)
+source(file.path(.db_helpers_dir, "sql_helpers.R"), local = TRUE)
+source(file.path(.db_helpers_dir, "lookup_functions.R"), local = TRUE)
+source(file.path(.db_helpers_dir, "export_helpers.R"), local = TRUE)
+source(file.path(.db_helpers_dir, "historical_helpers.R"), local = TRUE)
 

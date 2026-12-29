@@ -22,9 +22,7 @@ load_raw_data <- function(drone_types = c("Y", "M", "C"), analysis_date = Sys.Da
     include_archive <- TRUE
   }
   
-  con <- get_db_connection()
-  if (is.null(con)) return(list(sites = data.frame(), treatments = data.frame(), total_count = 0))
-  
+  with_db(function(con) {
   # Build the drone designation filter based on user selection
   drone_types_str <- paste0("'", paste(drone_types, collapse = "','"), "'")
   
@@ -109,8 +107,6 @@ load_raw_data <- function(drone_types = c("Y", "M", "C"), analysis_date = Sys.Da
     treatments <- bind_rows(treatments, archive_treatments)
   }
   
-  safe_disconnect(con)
-  
   # Process the data
   # Identify drone sites with treatments  
   drone_treatments <- treatments %>%
@@ -155,11 +151,12 @@ load_raw_data <- function(drone_types = c("Y", "M", "C"), analysis_date = Sys.Da
     )
   
   # Return STANDARDIZED format - sites ALWAYS has is_active, is_expiring
-  return(list(
+  list(
     sites = drone_sites,
     treatments = drone_treatments,
     total_count = nrow(drone_sites)
-  ))
+  )
+  }) %||% list(sites = data.frame(), treatments = data.frame(), total_count = 0)
 }
 
 #' Apply filters to drone data - delegates to shared apply_data_filters
@@ -194,12 +191,7 @@ apply_data_filters <- function(data, facility_filter = NULL,
 #' @param analysis_date Date to use as cutoff - no data after this date (defaults to today)
 #' @return Data frame with individual treatment records
 get_sitecode_data <- function(start_year, end_year, zone_filter, facility_filter, foreman_filter, prehatch_only, analysis_date = Sys.Date()) {
-  # Get database connection and calculate directly in SQL to avoid duplication
-  con <- get_db_connection()
-  if (is.null(con)) {
-    return(data.frame())
-  }
-  
+  with_db(function(con) {
   # Get individual treatment records - each treatment as a separate row
   query <- sprintf("
   WITH treatment_data AS (
@@ -274,8 +266,7 @@ get_sitecode_data <- function(start_year, end_year, zone_filter, facility_filter
   ", start_year, end_year, as.character(analysis_date), start_year, end_year, as.character(analysis_date))
   
   result <- dbGetQuery(con, query)
-  safe_disconnect(con)
-  
+
   if (nrow(result) == 0) {
     return(data.frame())
   }
@@ -301,7 +292,8 @@ get_sitecode_data <- function(start_year, end_year, zone_filter, facility_filter
     result <- result %>% filter(prehatch == 'PREHATCH')
   }
   
-  return(result)
+  result
+  }) %||% data.frame()
 }
 
 #' Get site statistics data aggregated from treatment records
@@ -420,7 +412,7 @@ get_site_stats_data <- function(sitecode_data_raw, zone_filter, combine_zones = 
 #' @return sf data frame with geometry and treatment status
 load_spatial_data <- function(analysis_date = Sys.Date(), zone_filter = c("1", "2"), 
                              facility_filter = "all", foreman_filter = "all", 
-                             prehatch_only = FALSE, expiring_days = 14) {
+                             prehatch_only = FALSE, expiring_days = get_metric_default("drone", "expiring_days", 7)) {
   
   # Load raw data with geometry
   raw_data <- load_raw_data(

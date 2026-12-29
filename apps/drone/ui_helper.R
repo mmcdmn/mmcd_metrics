@@ -93,7 +93,7 @@ drone_ui <- function() {
                  format = "yyyy-mm-dd"),
         
         selectInput("color_theme", "Color Theme:",
-                    choices = get_available_themes(),
+                    choices = get_theme_choices(),
                     selected = "MMCD"),
         
         checkboxInput("prehatch_only", "Show Only Prehatch Sites", value = TRUE),

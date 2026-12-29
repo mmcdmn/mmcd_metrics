@@ -28,10 +28,7 @@ get_checklist_data <- function(facility_filter = NULL,
                                zone_filter = "1",
                                priority_filter = "RED",
                                include_active_treatment = FALSE) {
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-
-  tryCatch({
+  tryCatch(with_db(function(con) {
     # Build filter conditions
     facility_condition <- ""
     if (is_valid_filter(facility_filter)) {
@@ -190,7 +187,6 @@ get_checklist_data <- function(facility_filter = NULL,
     )
 
     result <- dbGetQuery(con, query)
-    safe_disconnect(con)
 
     if (nrow(result) == 0) return(data.frame())
 
@@ -241,12 +237,11 @@ get_checklist_data <- function(facility_filter = NULL,
       )
     )
 
-    return(result)
-  }, error = function(e) {
+    result
+  }), error = function(e) {
     cat("ERROR in get_checklist_data:", e$message, "\n")
-    if (!is.null(con)) safe_disconnect(con)
-    return(data.frame())
-  })
+    NULL
+  }) %||% data.frame()
 }
 
 
@@ -289,10 +284,7 @@ summarize_checklist <- function(data) {
 #' Used to generate employees.json for the index page employee picker
 #' @return Data frame with emp_num, shortname, facility, fieldsuper, fos_name
 get_field_employees <- function() {
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-
-  tryCatch({
+  tryCatch(with_db(function(con) {
     employees <- dbGetQuery(con, "
       SELECT e.emp_num, e.shortname, e.emp_type, e.facility, e.fieldsuper,
              f.shortname AS fos_name
@@ -304,13 +296,11 @@ get_field_employees <- function() {
         AND e.emp_type NOT IN ('Pilot', 'Insp-Recpt', 'Insp-Lab')
       ORDER BY e.facility, e.shortname
     ")
-    safe_disconnect(con)
-    return(employees)
-  }, error = function(e) {
+    employees
+  }), error = function(e) {
     cat("ERROR in get_field_employees:", e$message, "\n")
-    if (!is.null(con)) safe_disconnect(con)
-    return(data.frame())
-  })
+    NULL
+  }) %||% data.frame()
 }
 
 

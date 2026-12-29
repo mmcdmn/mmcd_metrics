@@ -60,7 +60,7 @@ ui <- accessible_dashboard_page(
       tags$li(style = "padding: 10px 15px;",
         selectInput("color_theme", 
                     label = tags$span(style = "color: #aaa; font-size: 11px;", "Color Theme"),
-                    choices = get_available_themes(),
+                    choices = get_theme_choices(),
                     selected = "MMCD",
                     width = "100%")
       )

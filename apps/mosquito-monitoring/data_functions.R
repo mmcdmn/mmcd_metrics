@@ -66,7 +66,7 @@ load_raw_data <- function(analysis_date = NULL,
 
   # Registry-compatible output: list(sites, treatments, total_count, pre_aggregated)
   analysis_date <- if (is.null(analysis_date)) Sys.Date() else as.Date(analysis_date)
-  expiring_days <- if (is.null(expiring_days)) 7 else as.numeric(expiring_days)
+  expiring_days <- if (is.null(expiring_days)) get_metric_default("mosquito_monitoring", "expiring_days", 30) else as.numeric(expiring_days)
   
   # Get the day-of-year and month-day for consistent comparison across years
   current_month <- month(analysis_date)

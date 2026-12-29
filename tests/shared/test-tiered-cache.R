@@ -47,6 +47,20 @@ dynamic_server_path <- find_file(c(
   "/srv/shiny-server/apps/overview/dynamic_server.R"
 ))
 
+overview_cache_path <- find_file(c(
+  "apps/overview/overview_cache.R",
+  "../../apps/overview/overview_cache.R",
+  "../apps/overview/overview_cache.R",
+  "/srv/shiny-server/apps/overview/overview_cache.R"
+))
+
+overview_stat_boxes_path <- find_file(c(
+  "apps/overview/overview_stat_boxes.R",
+  "../../apps/overview/overview_stat_boxes.R",
+  "../apps/overview/overview_stat_boxes.R",
+  "/srv/shiny-server/apps/overview/overview_stat_boxes.R"
+))
+
 historical_functions_path <- find_file(c(
   "apps/overview/historical_functions.R",
   "../../apps/overview/historical_functions.R",
@@ -609,9 +623,9 @@ test_that("district overview passes NULL hist_data to generate_summary_stats", {
 })
 
 test_that("extract_weekly_values handles NULL historical_data gracefully", {
-  skip_if(is.null(dynamic_server_path), "dynamic_server.R not found")
-  
-  src <- readLines(dynamic_server_path)
+  skip_if(is.null(overview_stat_boxes_path), "overview_stat_boxes.R not found")
+
+  src <- readLines(overview_stat_boxes_path)
   
   # Find extract_weekly_values function
   fn_start <- grep("extract_weekly_values\\s*<-\\s*function", src)
@@ -683,9 +697,9 @@ test_that("get_cached_curyr_data does NOT use TTL_5_MIN", {
 # =============================================================================
 
 test_that("get_historical_week_avg_by_entity caches with 7-day TTL", {
-  skip_if(is.null(dynamic_server_path), "dynamic_server.R not found")
-  
-  src <- paste(readLines(dynamic_server_path), collapse = "\n")
+  skip_if(is.null(overview_cache_path), "overview_cache.R not found")
+
+  src <- paste(readLines(overview_cache_path), collapse = "\n")
   
   # Find the function and its redis_set call
   fn_match <- regmatches(src, regexpr(
@@ -697,9 +711,9 @@ test_that("get_historical_week_avg_by_entity caches with 7-day TTL", {
 })
 
 test_that("get_historical_week_avg has both hist_fac and hist_fos callers", {
-  skip_if(is.null(dynamic_server_path), "dynamic_server.R not found")
-  
-  src <- paste(readLines(dynamic_server_path), collapse = "\n")
+  skip_if(is.null(overview_cache_path), "overview_cache.R not found")
+
+  src <- paste(readLines(overview_cache_path), collapse = "\n")
   
   # Facility-level wrapper passes "hist_fac" prefix
   expect_true(grepl('get_historical_week_avg_by_entity.*"hist_fac"', src),

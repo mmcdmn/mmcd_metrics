@@ -125,25 +125,6 @@ git push origin dev
 
 ---
 
-## Documentation Sync
-
-The sync system converts `NOTES.md` files to `NOTES.html` across all apps:
-
-```powershell
-cd "c:\Users\datatech\Documents\mmcd_metrics\shared"
-
-# Check what needs updating
-& "C:\Program Files\R\R-4.5.2\bin\Rscript.exe" sync_all_docs.R --status
-
-# Sync changed files
-& "C:\Program Files\R\R-4.5.2\bin\Rscript.exe" sync_all_docs.R
-
-# Force rebuild all
-& "C:\Program Files\R\R-4.5.2\bin\Rscript.exe" sync_all_docs.R --force
-```
-
----
-
 ## Running Tests
 
 ```powershell

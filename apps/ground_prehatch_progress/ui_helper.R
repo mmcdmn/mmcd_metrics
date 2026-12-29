@@ -85,7 +85,7 @@ ground_prehatch_ui <- function() {
         checkboxInput("include_drone", "Include Drone Sites", value = FALSE),
         
         selectInput("color_theme", "Color Theme:",
-                    choices = get_available_themes(),
+                    choices = get_theme_choices(),
                     selected = "MMCD"),
         
         selectInput("zone_filter", "Zone Display:",

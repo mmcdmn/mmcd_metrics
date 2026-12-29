@@ -146,21 +146,11 @@ server <- function(input, output, session) {
   
   # Capture all input values when refresh button is clicked
   refresh_inputs <- eventReactive(input$refresh, {
-    # Convert zone_option to zone_filter
-    zone_filter <- switch(isolate(input$zone_option),
-                          "p1_only" = "1",
-                          "p2_only" = "2", 
-                          "p1_p2_separate" = c("1", "2"),
-                          "p1_p2_combined" = c("1", "2"))
-    
-    # Determine if we're combining P1 and P2
-    combine_zones <- isolate(input$zone_option) == "p1_p2_combined"
-    
-    list(
+    zone <- parse_zone_selection(isolate(input$zone_option))
+
+    c(zone, list(
+      zone_option = zone$zone_filter_raw,
       analysis_date = isolate(input$analysis_date),
-      zone_filter = zone_filter,
-      combine_zones = combine_zones,
-      zone_option = isolate(input$zone_option),
       facility_filter = isolate(input$facility_filter),
       foreman_filter = isolate(input$foreman_filter),
       prehatch_only = isolate(input$prehatch_only),
@@ -175,7 +165,7 @@ server <- function(input, output, session) {
       site_stat_type = isolate(input$site_stat_type),
       site_start_year = isolate(input$site_year_range[1]),
       site_end_year = isolate(input$site_year_range[2])
-    )
+    ))
   })
   
   # Raw data reactive - loads base data from database ONLY when refresh button is clicked

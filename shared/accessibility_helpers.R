@@ -11,6 +11,19 @@ A11Y_BORDER_COLOR <- "#55606B"
 #' Focus ring color (6.70:1 on white).
 A11Y_FOCUS_COLOR <- "#1d4ed8"
 
+# Favicon as base64
+.FAVICON_B64 <- local({
+  ico <- tryCatch({
+    candidates <- file.path(
+      c("../../shared/assets", "../../../shared/assets",
+        "shared/assets", "/srv/shiny-server/shared/assets"),
+      "favicon.ico"
+    )
+    hit <- candidates[file.exists(candidates)]
+    if (length(hit) == 0) return("")
+    base64enc::base64encode(hit[1])
+  }, error = function(e) "")
+})
 
 # -----------------------------------------------------------------------------
 # Shared asset loading
@@ -88,7 +101,11 @@ get_accessibility_js <- function() {
 accessibility_head <- function(...) {
   shiny::tags$head(
     get_accessibility_css(...),
-    get_accessibility_js()
+    get_accessibility_js(),
+    shiny::tags$link(
+      rel = "icon", type = "image/x-icon",
+      href = paste0("data:image/x-icon;base64,", .FAVICON_B64)
+    )
   )
 }
 

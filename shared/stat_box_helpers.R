@@ -139,6 +139,25 @@ create_status_stat_box <- function(value, title, status, icon = NULL,
   )
 }
 
+#' Pick a status color by comparing a value against descending thresholds.
+#'
+#' @param value Numeric value to test
+#' @param thresholds Named list of (cutoff, status_name) pairs checked top-down.
+#'   Default: >= 90 "active", >= 70 "needs_action", else "needs_treatment".
+#' @param theme Color theme name
+#' @return Hex color string
+color_by_threshold <- function(value,
+                               thresholds = list(c(90, "active"),
+                                                 c(70, "needs_action"),
+                                                 c(-Inf, "needs_treatment")),
+                               theme = getOption("mmcd.color.theme", "MMCD")) {
+  status_colors <- get_status_colors(theme = theme)
+  for (t in thresholds) {
+    if (value >= as.numeric(t[[1]])) return(unname(status_colors[t[[2]]]))
+  }
+  unname(status_colors["needs_treatment"])
+}
+
 #' Resolve a stat box background color from a hex, status name, or indicator name
 #'
 #' Accepts, in order: a literal hex ("#1f77b4"), one of the indicator keywords

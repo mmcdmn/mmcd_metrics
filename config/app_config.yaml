@@ -137,8 +137,11 @@ metric_defaults:
     expiring_days: 30
     species: "Total_Ae_+_Cq"
   vector_index:
+    expiring_days: 0
     species: "Total_Cx_vectors"
     infection_metric: mle
+  prehatch_coverage:
+    expiring_days: 0
 
 
 # =============================================================================

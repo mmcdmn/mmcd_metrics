@@ -37,12 +37,8 @@ EXCLUDED_INTERNAL_COLS <- c("id", "geom", "fid", "site", "page")
 #' @return Character vector of dynamic column names
 #' @export
 get_dynamic_columns <- function(con = NULL) {
-  own_con <- is.null(con)
-  if (own_con) {
-    con <- get_db_connection()
-    on.exit(safe_disconnect(con), add = TRUE)
-  }
-  
+  if (is.null(con)) return(with_db(get_dynamic_columns) %||% character(0))
+
   query <- paste0("
     SELECT column_name
     FROM information_schema.columns
@@ -178,11 +174,7 @@ sanitize_breeding_data <- function(data) {
 #' @return Character vector of sitecodes with perturbans activity
 #' @export
 get_perturbans_sites <- function(con = NULL) {
-  own_con <- is.null(con)
-  if (own_con) {
-    con <- get_db_connection()
-    on.exit(safe_disconnect(con), add = TRUE)
-  }
+  if (is.null(con)) return(with_db(get_perturbans_sites) %||% character(0))
 
   prev_year <- as.integer(format(Sys.Date(), "%Y")) - 1L
 
@@ -246,10 +238,7 @@ enrich_perturbans_from_history <- function(data, con = NULL) {
 #' @export
 get_dynamic_cols_with_data <- function(dynamic_cols, facility_filter = NULL, fosarea_filter = NULL) {
   if (length(dynamic_cols) == 0) return(character(0))
-  
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
+
   # Build WHERE clause
   where_parts <- c()
   if (!is.null(facility_filter) && facility_filter != "all") {
@@ -270,11 +259,11 @@ get_dynamic_cols_with_data <- function(dynamic_cols, facility_filter = NULL, fos
     " FROM public.", JK_TABLE, where_clause
   )
   
-  result <- dbGetQuery(con, query)
-  
+  result <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(result)) return(character(0))
+
   # Return column names where the value is 1
-  cols_with_data <- dynamic_cols[as.logical(as.integer(result[1, ]))]
-  return(cols_with_data)
+  dynamic_cols[as.logical(as.integer(result[1, ]))]
 }
 
 #' Get filter options for breeding sites from JK table
@@ -287,9 +276,6 @@ get_dynamic_cols_with_data <- function(dynamic_cols, facility_filter = NULL, fos
 #' @return A list with facility, section, and fosarea choices
 #' @export
 get_filter_options <- function(facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
   # Build filter conditions
   where_conditions <- "facility IS NOT NULL AND sitecode IS NOT NULL AND foreman IS NOT NULL"
   
@@ -312,13 +298,14 @@ get_filter_options <- function(facility_filter = NULL, fosarea_filter = NULL) {
     ORDER BY facility, left(sitecode, 7), foreman
   ")
   
-  data <- dbGetQuery(con, query)
-  
-  return(list(
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) data <- data.frame(facility = character(), section = character(), fosarea = character())
+
+  list(
     facilities = sort(unique(data$facility)),
     sections = sort(unique(data$section)),
     fosarea_list = sort(unique(data$fosarea))
-  ))
+  )
 }
 
 #' Get unique town codes from JK table with optional filtering
@@ -331,9 +318,6 @@ get_filter_options <- function(facility_filter = NULL, fosarea_filter = NULL) {
 #' @return A vector of unique town codes
 #' @export
 get_town_codes <- function(facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
   # Build filter conditions
   where_conditions <- "sitecode IS NOT NULL AND foreman IS NOT NULL"
   
@@ -353,8 +337,9 @@ get_town_codes <- function(facility_filter = NULL, fosarea_filter = NULL) {
     ORDER BY left(sitecode, 4)
   ")
   
-  data <- dbGetQuery(con, query)
-  return(data$towncode)
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(character(0))
+  data$towncode
 }
 
 #' Get sections filtered by town code from JK table
@@ -369,9 +354,6 @@ get_town_codes <- function(facility_filter = NULL, fosarea_filter = NULL) {
 #' @return A vector of unique sections
 #' @export
 get_sections_by_towncode <- function(towncode_filter = NULL, facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
   # Build filter conditions
   # NOTE: foreman IS NOT NULL to match breeding data availability
   where_conditions <- "sitecode IS NOT NULL AND foreman IS NOT NULL"
@@ -396,8 +378,9 @@ get_sections_by_towncode <- function(towncode_filter = NULL, facility_filter = N
     ORDER BY left(sitecode, 7)
   ")
   
-  data <- dbGetQuery(con, query)
-  return(data$sectcode)
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(character(0))
+  data$sectcode
 }
 
 #' Get breeding sites data from table (NO gis_sectcode join)
@@ -410,53 +393,46 @@ get_sections_by_towncode <- function(towncode_filter = NULL, facility_filter = N
 #' @return A data frame with breeding site information
 #' @export
 get_breeding_sites_with_sections <- function() {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
-  # Discover dynamic columns beyond core
-  dynamic_cols <- get_dynamic_columns(con)
-  
-  # Build dynamic column SELECT list
-  dynamic_select <- ""
-  if (length(dynamic_cols) > 0) {
-    dynamic_select <- paste0(",\n      ", paste(dynamic_cols, collapse = ",\n      "))
-  }
-  
-  query <- paste0("
-    SELECT
-      sitecode,
-      priority,
-      acres,
-      type,
-      air_gnd,
-      culex,
-      spr_aedes,
-      coq_pert as perturbans,
-      prehatch,
-      remarks,
-      drone,
-      sample,
-      facility,
-      zone,
-      foreman,
-      foreman as fosarea,
-      ra,
-      left(sitecode, 7) as section", dynamic_select, "
-    FROM public.", JK_TABLE, "
-    ORDER BY sitecode
-  ")
-  
-  message("[section_cards] Loading breeding sites from custom table...")
-  data <- dbGetQuery(con, query)
-  message(sprintf("[section_cards] Loaded %d breeding sites with %d columns", nrow(data), ncol(data)))
-  
-  # Sanitize data: normalize NULLs, whitespace, case
-  data <- sanitize_breeding_data(data)
-  
-  # Override perturbans based on previous year history (action=9, numdip>0)
-  data <- enrich_perturbans_from_history(data)
-  
-  return(data)
+  with_db(function(con) {
+    dynamic_cols <- get_dynamic_columns(con)
+
+    dynamic_select <- ""
+    if (length(dynamic_cols) > 0) {
+      dynamic_select <- paste0(",\n      ", paste(dynamic_cols, collapse = ",\n      "))
+    }
+
+    query <- paste0("
+      SELECT
+        sitecode,
+        priority,
+        acres,
+        type,
+        air_gnd,
+        culex,
+        spr_aedes,
+        coq_pert as perturbans,
+        prehatch,
+        remarks,
+        drone,
+        sample,
+        facility,
+        zone,
+        foreman,
+        foreman as fosarea,
+        ra,
+        left(sitecode, 7) as section", dynamic_select, "
+      FROM public.", JK_TABLE, "
+      ORDER BY sitecode
+    ")
+
+    message("[section_cards] Loading breeding sites from custom table...")
+    data <- dbGetQuery(con, query)
+    message(sprintf("[section_cards] Loaded %d breeding sites with %d columns", nrow(data), ncol(data)))
+
+    data <- sanitize_breeding_data(data)
+    data <- enrich_perturbans_from_history(data, con)
+    data
+  })
 }
 
 # =============================================================================
@@ -471,9 +447,6 @@ get_breeding_sites_with_sections <- function() {
 #' @return A data frame with breeding site information
 #' @export
 get_webster_breeding_sites <- function() {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
   query <- paste0("
     SELECT
       b.sitecode,
@@ -499,16 +472,13 @@ get_webster_breeding_sites <- function() {
   ")
   
   message("[section_cards] Loading breeding sites from Webster table (loc_breeding_sites)...")
-  data <- dbGetQuery(con, query)
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(NULL)
   message(sprintf("[section_cards] Loaded %d Webster breeding sites", nrow(data)))
-  
-  # Sanitize data
+
   data <- sanitize_breeding_data(data)
-  
-  # Override perturbans based on previous year history (action=9, numdip>0)
   data <- enrich_perturbans_from_history(data)
-  
-  return(data)
+  data
 }
 
 #' Get filter options from Webster table
@@ -518,9 +488,6 @@ get_webster_breeding_sites <- function() {
 #' @return A list with facility, section, and fosarea choices
 #' @export
 get_webster_filter_options <- function(facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
   where_conditions <- "b.enddate IS NULL AND g.facility IS NOT NULL AND b.sitecode IS NOT NULL"
   
   if (!is.null(facility_filter) && facility_filter != "all") {
@@ -541,13 +508,14 @@ get_webster_filter_options <- function(facility_filter = NULL, fosarea_filter = 
     ORDER BY g.facility, g.sectcode, g.fosarea
   ")
   
-  data <- dbGetQuery(con, query)
-  
-  return(list(
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) data <- data.frame(facility = character(), section = character(), fosarea = character())
+
+  list(
     facilities = sort(unique(data$facility)),
     sections = sort(unique(data$section)),
     fosarea_list = sort(unique(data$fosarea))
-  ))
+  )
 }
 
 #' Get town codes from Webster table
@@ -557,9 +525,6 @@ get_webster_filter_options <- function(facility_filter = NULL, fosarea_filter = 
 #' @return A vector of unique town codes
 #' @export
 get_webster_town_codes <- function(facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
   where_conditions <- "b.enddate IS NULL AND b.sitecode IS NOT NULL AND g.facility IS NOT NULL"
   
   if (!is.null(facility_filter) && facility_filter != "all") {
@@ -577,8 +542,9 @@ get_webster_town_codes <- function(facility_filter = NULL, fosarea_filter = NULL
     ORDER BY left(b.sitecode, 4)
   ")
   
-  data <- dbGetQuery(con, query)
-  return(data$towncode)
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(character(0))
+  data$towncode
 }
 
 #' Get sections from Webster table filtered by town code
@@ -589,9 +555,6 @@ get_webster_town_codes <- function(facility_filter = NULL, fosarea_filter = NULL
 #' @return A vector of unique sections
 #' @export
 get_webster_sections_by_towncode <- function(towncode_filter = NULL, facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
   where_conditions <- "b.enddate IS NULL AND b.sitecode IS NOT NULL AND g.facility IS NOT NULL"
   
   if (!is.null(towncode_filter) && towncode_filter != "all") {
@@ -612,8 +575,9 @@ get_webster_sections_by_towncode <- function(towncode_filter = NULL, facility_fi
     ORDER BY g.sectcode
   ")
   
-  data <- dbGetQuery(con, query)
-  return(data$sectcode)
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(character(0))
+  data$sectcode
 }
 
 #' Get structure sites data with section information
@@ -624,11 +588,8 @@ get_webster_sections_by_towncode <- function(towncode_filter = NULL, facility_fi
 #' @return A data frame with structure site and section information
 #' @export
 get_structures_with_sections <- function() {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
   query <- "
-    SELECT 
+    SELECT
       loc.sitecode,
       loc.s_type,
       loc.status_udw,
@@ -647,9 +608,7 @@ get_structures_with_sections <- function() {
     ORDER BY loc.sitecode
   "
   
-  data <- dbGetQuery(con, query)
-  
-  return(data)
+  with_db(function(con) dbGetQuery(con, query))
 }
 
 #' Get town codes for structures
@@ -659,20 +618,16 @@ get_structures_with_sections <- function() {
 #' @return A vector of unique town codes
 #' @export
 get_structure_town_codes <- function(facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
-  # Build filter conditions
   where_conditions <- "loc.enddate IS NULL AND g.sectcode IS NOT NULL"
-  
+
   if (!is.null(facility_filter) && facility_filter != "all") {
     where_conditions <- paste0(where_conditions, " AND g.facility = '", facility_filter, "'")
   }
-  
+
   if (!is.null(fosarea_filter) && fosarea_filter != "all") {
     where_conditions <- paste0(where_conditions, " AND g.fosarea = '", fosarea_filter, "'")
   }
-  
+
   query <- paste0("
     SELECT DISTINCT left(g.sectcode, 4) as towncode
     FROM public.loc_cxstruct loc
@@ -680,9 +635,10 @@ get_structure_town_codes <- function(facility_filter = NULL, fosarea_filter = NU
     WHERE ", where_conditions, "
     ORDER BY left(g.sectcode, 4)
   ")
-  
-  data <- dbGetQuery(con, query)
-  return(data$towncode)
+
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(character(0))
+  data$towncode
 }
 
 #' Get sections for structures filtered by town code
@@ -693,10 +649,6 @@ get_structure_town_codes <- function(facility_filter = NULL, fosarea_filter = NU
 #' @return A vector of unique sections
 #' @export
 get_structure_sections_by_towncode <- function(towncode_filter = NULL, facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
-  # Build filter conditions
   where_conditions <- "loc.enddate IS NULL AND g.sectcode IS NOT NULL"
   
   if (!is.null(towncode_filter) && towncode_filter != "all") {
@@ -719,8 +671,9 @@ get_structure_sections_by_towncode <- function(towncode_filter = NULL, facility_
     ORDER BY g.sectcode
   ")
   
-  data <- dbGetQuery(con, query)
-  return(data$sectcode)
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(character(0))
+  data$sectcode
 }
 
 #' Get filter options for structures
@@ -730,10 +683,6 @@ get_structure_sections_by_towncode <- function(towncode_filter = NULL, facility_
 #' @return A list with structure type, priority and section choices
 #' @export
 get_structure_filter_options <- function(facility_filter = NULL, fosarea_filter = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  
-  # Build filter conditions
   where_conditions <- "loc.enddate IS NULL AND g.facility IS NOT NULL"
   
   if (!is.null(facility_filter) && facility_filter != "all") {
@@ -756,14 +705,16 @@ get_structure_filter_options <- function(facility_filter = NULL, fosarea_filter 
     ORDER BY g.facility, g.sectcode, g.fosarea
   ")
   
-  data <- dbGetQuery(con, query)
-  
-  return(list(
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) data <- data.frame(facility = character(), section = character(),
+                                         fosarea = character(), s_type = character())
+
+  list(
     facilities = sort(unique(data$facility)),
     sections = sort(unique(data$section)),
     fosarea_list = sort(unique(data$fosarea)),
     structure_types = sort(unique(toupper(data$s_type)))
-  ))
+  )
 }
 
 # =============================================================================
@@ -779,21 +730,11 @@ get_structure_filter_options <- function(facility_filter = NULL, fosarea_filter 
 #' @return A data frame with columns: sitecode, inspdate, sample_num, numdip, matcode, amts, emp1, wet
 #' @export
 get_structure_history <- function() {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-
   current_year <- as.integer(format(Sys.Date(), "%Y"))
 
   query <- sprintf("
     SELECT
-      sitecode,
-      inspdate,
-      sample_num,
-      numdip,
-      matcode,
-      amts,
-      emp1,
-      wet
+      sitecode, inspdate, sample_num, numdip, matcode, amts, emp1, wet
     FROM public.dblarv_insptrt_current
     WHERE list_type = 'STR'
       AND EXTRACT(YEAR FROM inspdate) = %d
@@ -801,9 +742,10 @@ get_structure_history <- function() {
   ", current_year)
 
   message(sprintf("[section_cards] Loading structure history for %d...", current_year))
-  data <- dbGetQuery(con, query)
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(data.frame())
   message(sprintf("[section_cards] Loaded %d structure treatment records for %d", nrow(data), current_year))
-  return(data)
+  data
 }
 
 #' Get breeding (air/ground) inspection/treatment history for the current year
@@ -817,21 +759,11 @@ get_structure_history <- function() {
 #' @return A data frame with columns: sitecode, inspdate, sample_num, numdip, matcode, amts, emp1, wet
 #' @export
 get_breeding_history <- function() {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-
   current_year <- as.integer(format(Sys.Date(), "%Y"))
 
   query <- sprintf("
     SELECT
-      sitecode,
-      inspdate,
-      sample_num,
-      numdip,
-      matcode,
-      amts,
-      emp1,
-      wet
+      sitecode, inspdate, sample_num, numdip, matcode, amts, emp1, wet
     FROM public.dblarv_insptrt_current
     WHERE list_type = 'WTL-G'
       AND EXTRACT(YEAR FROM inspdate) = %d
@@ -839,7 +771,8 @@ get_breeding_history <- function() {
   ", current_year)
 
   message(sprintf("[section_cards] Loading breeding history for %d...", current_year))
-  data <- dbGetQuery(con, query)
+  data <- with_db(function(con) dbGetQuery(con, query))
+  if (is.null(data)) return(data.frame())
   message(sprintf("[section_cards] Loaded %d breeding inspection records for %d", nrow(data), current_year))
-  return(data)
+  data
 }

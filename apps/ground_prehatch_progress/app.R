@@ -54,27 +54,14 @@ server <- function(input, output, session) {
   # =============================================================================
   
   refresh_inputs <- eventReactive(input$refresh, {
-    zone_value <- isolate(input$zone_filter)
-    
-    # Parse zone filter
-    parsed_zones <- if (zone_value == "combined") {
-      c("1", "2")  # Include both zones but will be combined
-    } else if (zone_value == "1,2") {
-      c("1", "2")  # Include both zones separately
-    } else {
-      zone_value  # Single zone
-    }
-    
-    # Safely handle foreman_filter (can be NULL or empty with multiple=TRUE)
+    zone <- parse_zone_selection(isolate(input$zone_filter))
+
     foreman_val <- isolate(input$foreman_filter)
     if (is.null(foreman_val) || length(foreman_val) == 0) {
       foreman_val <- "all"
     }
-    
-    list(
-      zone_filter_raw = zone_value,
-      zone_filter = parsed_zones,
-      combine_zones = (zone_value == "combined"),
+
+    c(zone, list(
       facility_filter = isolate(input$facility_filter),
       foreman_filter = foreman_val,
       group_by = isolate(input$group_by),
@@ -82,7 +69,7 @@ server <- function(input, output, session) {
       expiring_days = isolate(input$expiring_days),
       expiring_filter = isolate(input$expiring_filter),
       include_drone = isolate(input$include_drone)
-    )
+    ))
   })
   
   # Update hist_display_metric when hist_time_period changes
@@ -96,27 +83,14 @@ server <- function(input, output, session) {
   
   # Historical refresh inputs - capture when historical refresh clicked
   hist_refresh_inputs <- eventReactive(input$hist_refresh, {
-    zone_value <- isolate(input$zone_filter)
-    
-    # Parse zone filter
-    parsed_zones <- if (zone_value == "combined") {
-      c("1", "2")  # Include both zones but will be combined
-    } else if (zone_value == "1,2") {
-      c("1", "2")  # Include both zones separately
-    } else {
-      zone_value  # Single zone
-    }
-    
-    # Safely handle foreman_filter (can be NULL or empty with multiple=TRUE)
+    zone <- parse_zone_selection(isolate(input$zone_filter))
+
     foreman_val <- isolate(input$foreman_filter)
     if (is.null(foreman_val) || length(foreman_val) == 0) {
       foreman_val <- "all"
     }
-    
-    list(
-      zone_filter_raw = zone_value,
-      zone_filter = parsed_zones,
-      combine_zones = (zone_value == "combined"),
+
+    c(zone, list(
       facility_filter = isolate(input$facility_filter),
       foreman_filter = foreman_val,
       group_by = isolate(input$group_by),
@@ -125,7 +99,7 @@ server <- function(input, output, session) {
       hist_year_range = isolate(input$hist_year_range),
       hist_chart_type = isolate(input$hist_chart_type),
       include_drone = isolate(input$include_drone)
-    )
+    ))
   })
   
   # Initialize facility choices from db_helpers - runs immediately on app load
@@ -180,40 +154,27 @@ server <- function(input, output, session) {
   # Note: hist_display_metric applies cleanly when hist_time_period matches its
   # default ("yearly"); deep-linking a weekly metric may be reset by the
   # hist_time_period observer above.
-  gp_url_spec <- list(
-    tabs                = list(input = "tabs",                type = "tab"),
-    facility            = list(input = "facility_filter",     type = "select"),
-    zone                = list(input = "zone_filter",         type = "select"),
-    fos                 = list(input = "foreman_filter",      type = "selectize"),
-    group_by            = list(input = "group_by",            type = "select"),
-    display_metric      = list(input = "display_metric",      type = "radio"),
-    expiring_filter     = list(input = "expiring_filter",     type = "radio"),
-    expiring_days       = list(input = "expiring_days",       type = "slider"),
-    custom_today        = list(input = "custom_today",        type = "date"),
-    hist_time_period    = list(input = "hist_time_period",    type = "radio"),
-    hist_display_metric = list(input = "hist_display_metric", type = "radio"),
-    hist_chart_type     = list(input = "hist_chart_type",     type = "select"),
-    hist_year_range     = list(input = "hist_year_range",     type = "slider_range"),
-    include_drone       = list(input = "include_drone",       type = "checkbox"),
-    color_theme         = list(input = "color_theme",         type = "select")
-  )
-  autorefresh_on <- reactiveVal(FALSE)
-  deeplink_applied <- reactiveVal(FALSE)
-  observeEvent(input$mmcd_url_state_raw, {
-    if (isTRUE(deeplink_applied())) return()
-    deeplink_applied(TRUE)
-    state <- parse_url_state(input$mmcd_url_state_raw)
-    apply_url_state(session, state, gp_url_spec)
-    refresh_id <- if (identical(state[["tabs"]], "historical")) "hist_refresh" else "refresh"
-    trigger_deeplink_refresh(session, refresh_id)
-    if (autorefresh_enabled(state)) {
-      autorefresh_on(TRUE)
-      observe_autorefresh(input, session, refresh_id, enabled = TRUE)
-    }
-  })
-  output$autorefresh_bar <- renderUI({
-    if (isTRUE(autorefresh_on())) autorefresh_indicator_ui() else NULL
-  })
+  wire_deep_links(input, output, session,
+    spec = list(
+      tabs                = list(input = "tabs",                type = "tab"),
+      facility            = list(input = "facility_filter",     type = "select"),
+      zone                = list(input = "zone_filter",         type = "select"),
+      fos                 = list(input = "foreman_filter",      type = "selectize"),
+      group_by            = list(input = "group_by",            type = "select"),
+      display_metric      = list(input = "display_metric",      type = "radio"),
+      expiring_filter     = list(input = "expiring_filter",     type = "radio"),
+      expiring_days       = list(input = "expiring_days",       type = "slider"),
+      custom_today        = list(input = "custom_today",        type = "date"),
+      hist_time_period    = list(input = "hist_time_period",    type = "radio"),
+      hist_display_metric = list(input = "hist_display_metric", type = "radio"),
+      hist_chart_type     = list(input = "hist_chart_type",     type = "select"),
+      hist_year_range     = list(input = "hist_year_range",     type = "slider_range"),
+      include_drone       = list(input = "include_drone",       type = "checkbox"),
+      color_theme         = list(input = "color_theme",         type = "select")
+    ),
+    refresh_for = function(state) {
+      if (identical(state[["tabs"]], "historical")) "hist_refresh" else "refresh"
+    })
 
   # Update chart type default when zone filter changes to P1 and P2 separate
   observeEvent(input$zone_filter, {

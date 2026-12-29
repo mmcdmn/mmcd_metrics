@@ -149,33 +149,19 @@ server <- function(input, output, session) {
   # =============================================================================
   
   refresh_inputs <- eventReactive(input$refresh, {
-    zone_value <- isolate(input$zone_filter)
-    
-    # Parse zone filter
-    parsed_zones <- if (zone_value == "combined") {
-      c("1", "2")  # Include both zones but will be combined
-    } else if (zone_value == "1,2") {
-      c("1", "2")  # Include both zones separately
-    } else {
-      zone_value  # Single zone
-    }
-    
-    # Get facility filter value (handle "all" case)
+    zone <- parse_zone_selection(isolate(input$zone_filter))
+
     facility_val <- isolate(input$facility_filter)
     if (is.null(facility_val) || facility_val == "all") {
       facility_val <- "all"
     }
-    
-    # Get foreman filter value with defensive handling
+
     foreman_val <- isolate(input$foreman_filter)
     if (is.null(foreman_val) || length(foreman_val) == 0 || "all" %in% foreman_val) {
       foreman_val <- "all"
     }
-    
-    list(
-      zone_filter_raw = zone_value,
-      zone_filter = parsed_zones,
-      combine_zones = (zone_value == "combined"),
+
+    c(zone, list(
       expiring_days = isolate(input$expiring_days),
       custom_today = isolate(input$custom_today),
       status_types = isolate(input$status_types),
@@ -215,7 +201,7 @@ server <- function(input, output, session) {
         }
       },
       hist_year_range = isolate(input$hist_year_range)
-    )
+    ))
   })
   
   # Load current data - ONLY when refresh button clicked

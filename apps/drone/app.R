@@ -756,7 +756,7 @@ server <- function(input, output, session) {
     
     # Get input values with defaults
     start_year <- if(is.null(inputs$site_start_year)) 2018 else as.integer(inputs$site_start_year)
-    end_year <- if(is.null(inputs$site_end_year)) 2025 else as.integer(inputs$site_end_year)
+    end_year <- if(is.null(inputs$site_end_year)) as.integer(format(Sys.Date(), "%Y")) else as.integer(inputs$site_end_year)
     
     # Get sitecode data
     sitecode_raw <- get_sitecode_data(

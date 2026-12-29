@@ -69,8 +69,8 @@ catch_basin_ui <- function() {
           ),
           
           sliderInput("hist_year_range", "Year Range:",
-                      min = 2010, max = 2025, 
-                      value = c(2018, 2025), step = 1),
+                      min = 2010, max = as.numeric(format(Sys.Date(), "%Y")),
+                      value = c(2018, as.numeric(format(Sys.Date(), "%Y"))), step = 1),
           
           actionButton("hist_refresh", "Refresh Historical", 
             icon = icon("refresh"), 

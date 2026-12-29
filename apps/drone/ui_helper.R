@@ -59,7 +59,7 @@ drone_ui <- function() {
                          selected = "active_count")
           ),
           sliderInput("hist_year_range", "Year Range:",
-                      min = 2010, max = 2025, value = c(2018, 2025), step = 1)
+                      min = 2010, max = as.numeric(format(Sys.Date(), "%Y")), value = c(2018, as.numeric(format(Sys.Date(), "%Y"))), step = 1)
         ),
         
         # Map tab controls
@@ -83,7 +83,7 @@ drone_ui <- function() {
                                 "Smallest" = "smallest"),
                       selected = "average"),
           sliderInput("site_year_range", "Year Range:",
-                      min = 2010, max = 2025, value = c(2018, 2025), step = 1)
+                      min = 2010, max = as.numeric(format(Sys.Date(), "%Y")), value = c(2018, as.numeric(format(Sys.Date(), "%Y"))), step = 1)
         ),
         
         # Shared controls

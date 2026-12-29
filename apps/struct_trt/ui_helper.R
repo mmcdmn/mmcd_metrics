@@ -123,8 +123,8 @@ struct_trt_ui <- function() {
           ),
           
           sliderInput("hist_year_range", "Year Range:",
-                     min = 2010, max = 2026,
-                     value = c(2018, 2026),
+                     min = 2010, max = as.numeric(format(Sys.Date(), "%Y")),
+                     value = c(2018, as.numeric(format(Sys.Date(), "%Y"))),
                      step = 1, sep = "")
         ),
         

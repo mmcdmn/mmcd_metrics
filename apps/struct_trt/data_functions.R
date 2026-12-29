@@ -276,7 +276,7 @@ apply_data_filters <- function(data, facility_filter = NULL,
 }
 
 # Function to get historical structure treatment data
-get_historical_structure_data <- function(start_year = 2023, end_year = 2025, facility_filter = "all", structure_type_filter = "all", priority_filter = "all", status_types = c("D", "W", "U"), zone_filter = c("1", "2")) {
+get_historical_structure_data <- function(start_year = 2023, end_year = as.integer(format(Sys.Date(), "%Y")), facility_filter = "all", structure_type_filter = "all", priority_filter = "all", status_types = c("D", "W", "U"), zone_filter = c("1", "2")) {
   con <- get_db_connection()
   if (is.null(con)) return(data.frame())
   

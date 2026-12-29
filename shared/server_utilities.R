@@ -279,4 +279,25 @@ make_sitecode_link <- function(sitecode) {
   )
 }
 
+parse_zone_selection <- function(value) {
+  value <- as.character(value %||% "combined")
+  low <- tolower(value)
+
+  zone_filter <- if (low %in% c("1", "p1", "p1_only")) {
+    "1"
+  } else if (low %in% c("2", "p2", "p2_only")) {
+    "2"
+  } else {
+    c("1", "2")
+  }
+
+  combine_zones <- low %in% c("combined", "p1_p2_combined")
+
+  list(
+    zone_filter     = zone_filter,
+    zone_filter_raw = value,
+    combine_zones   = combine_zones
+  )
+}
+
 cat(" Common server utilities loaded successfully\n")

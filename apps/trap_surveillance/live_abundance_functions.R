@@ -64,10 +64,6 @@ compute_abundance_by_area_live <- function(yrwk, spp_name = "Total_Cx_vectors") 
   }
   key <- paste0("live_abund_area:", yrwk, ":", spp_name)
   .cache_live_abundance(key, function() {
-    con <- get_db_connection()
-    if (is.null(con)) return(NULL)
-    on.exit(safe_disconnect(con))
-
     # mosqcount expression with the zero-count rule (same as the matview)
     mc <- sprintf("CASE WHEN s.%s IS NULL AND s.zero_count = 't' THEN 0 ELSE s.%s END",
                   cnt_col, cnt_col)
@@ -93,7 +89,7 @@ compute_abundance_by_area_live <- function(yrwk, spp_name = "Total_Cx_vectors") 
       mc, .LIVE_ABUNDANCE_BASE, as.integer(yrwk)
     )
 
-    tryCatch({
+    with_db(function(con) tryCatch({
       d <- dbGetQuery(con, q)
       if (is.null(d) || nrow(d) == 0 || all(is.na(d$total_count))) return(NULL)
       message(sprintf("[live] Abundance by area: %d areas for yrwk %s, %s (computed from source view)",
@@ -101,7 +97,7 @@ compute_abundance_by_area_live <- function(yrwk, spp_name = "Total_Cx_vectors") 
       d
     }, error = function(e) {
       warning(paste("[live] abundance by area failed:", e$message)); NULL
-    })
+    }))
   })
 }
 
@@ -122,10 +118,6 @@ compute_abundance_data_live <- function(weeks, spp_name = "Total_Cx_vectors") {
 
   key <- paste0("live_abund_data:", paste(sort(weeks), collapse = ","), ":", spp_name)
   .cache_live_abundance(key, function() {
-    con <- get_db_connection()
-    if (is.null(con)) return(NULL)
-    on.exit(safe_disconnect(con))
-
     mc <- sprintf("CASE WHEN s.%s IS NULL AND s.zero_count = 't' THEN 0 ELSE s.%s END",
                   cnt_col, cnt_col)
     week_list <- paste(weeks, collapse = ", ")
@@ -146,7 +138,7 @@ compute_abundance_data_live <- function(weeks, spp_name = "Total_Cx_vectors") {
       spp_name, mc, .LIVE_ABUNDANCE_BASE, week_list
     )
 
-    tryCatch({
+    with_db(function(con) tryCatch({
       d <- dbGetQuery(con, q)
       if (is.null(d) || nrow(d) == 0) return(NULL)
       message(sprintf("[live] Abundance data: %d rows for weeks %s, %s (computed from source view)",
@@ -154,7 +146,7 @@ compute_abundance_data_live <- function(weeks, spp_name = "Total_Cx_vectors") {
       d
     }, error = function(e) {
       warning(paste("[live] abundance data failed:", e$message)); NULL
-    })
+    }))
   })
 }
 
@@ -166,10 +158,6 @@ compute_abundance_data_live <- function(weeks, spp_name = "Total_Cx_vectors") {
 # on/before up_to_date. Used so trend rebuilds iterate only weeks that have data
 # — not the genuinely-empty future weeks the materialized view also carries.
 weeks_with_abundance_live <- function(year, up_to_date = NULL) {
-  con <- get_db_connection()
-  if (is.null(con)) return(integer(0))
-  on.exit(safe_disconnect(con))
-
   date_clause <- if (!is.null(up_to_date)) {
     sprintf("AND s.inspdate <= '%s'::date", as.character(up_to_date))
   } else ""
@@ -184,10 +172,10 @@ weeks_with_abundance_live <- function(year, up_to_date = NULL) {
     as.integer(year), date_clause
   )
 
-  tryCatch({
+  with_db(function(con) tryCatch({
     d <- dbGetQuery(con, q)
     if (is.null(d) || nrow(d) == 0) integer(0) else as.integer(d$yrwk)
   }, error = function(e) {
     warning(paste("[live] weeks_with_abundance failed:", e$message)); integer(0)
-  })
+  }))
 }

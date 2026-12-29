@@ -18,8 +18,6 @@ mmcd_metrics/
 │   ├── app_libraries.R           # Shared library loading
 │   ├── app_cache.R               # Application-level caching
 │   ├── redis_cache.R             # Redis cache integration
-│   ├── sync_all_docs.R           # Documentation sync (NOTES.md → NOTES.html)
-│   ├── sync_all_docs.sh          # Bash wrapper for sync
 │   ├── SHARED_RESOURCES.md       # Shared module documentation
 │   ├── assets/                   # Shared icons and images
 │   │   ├── adult.png             # Favicon and mosquito app icon
@@ -120,8 +118,10 @@ mmcd_metrics/
 │   ├── overview/                 # Unified overview dashboard
 │   │   ├── data_functions.R
 │   │   ├── display_functions.R
-│   │   ├── dynamic_server.R
+│   │   ├── dynamic_server.R      # Server builder (sources overview_cache + overview_stat_boxes)
 │   │   ├── dynamic_ui.R
+│   │   ├── overview_cache.R      # Cache envs, historical averages, dynamic color logic
+│   │   ├── overview_stat_boxes.R # Facility detail boxes, display helpers, summary stats
 │   │   ├── generate_cache.R
 │   │   ├── historical_cache.R
 │   │   ├── historical_functions.R
@@ -129,12 +129,7 @@ mmcd_metrics/
 │   │   ├── url_router.R
 │   │   ├── OVERVIEW_FRAMEWORK.md
 │   │   └── unified/
-│   ├── red_air_legacy/           # Legacy air treatment pipeline
-│   │   ├── app.R
-│   │   ├── air_status_functions.R
-│   │   ├── legacy_air_status_functions.R
-│   │   ├── optimized_air_status_functions.R
-│   │   └── flow_testing_functions.R
+│   ├── (red_air_legacy → archived to extra/)
 │   ├── section-cards/            # Printable section field cards
 │   │   ├── app.R
 │   │   ├── data_functions.R

@@ -38,6 +38,7 @@ config/database.yml
 config/secrets.yml
 
 # Local development files
+extra/
 local/
 temp/
 tmp/

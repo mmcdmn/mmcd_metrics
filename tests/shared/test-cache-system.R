@@ -397,25 +397,32 @@ test_that("historical_cache.R has no active readRDS/saveRDS calls", {
     info = paste("Active RDS calls found:", paste(active_rds, collapse = "\n")))
 })
 
-test_that("dynamic_server.R has no active readRDS/saveRDS calls", {
-  alt_paths <- c(
-    "../../apps/overview/dynamic_server.R",
-    "../apps/overview/dynamic_server.R",
-    "apps/overview/dynamic_server.R",
-    "/srv/shiny-server/apps/overview/dynamic_server.R"
+test_that("dynamic_server.R and its modules have no active readRDS/saveRDS calls", {
+  base_paths <- c(
+    "../../apps/overview",
+    "../apps/overview",
+    "apps/overview",
+    "/srv/shiny-server/apps/overview"
   )
-  found <- NULL
-  for (p in alt_paths) {
-    if (file.exists(p)) { found <- p; break }
+  found_dir <- NULL
+  for (p in base_paths) {
+    if (file.exists(file.path(p, "dynamic_server.R"))) { found_dir <- p; break }
   }
-  skip_if(is.null(found), "dynamic_server.R not found from test cwd")
-  
-  lines <- readLines(found)
-  code_lines <- lines[!grepl("^\\s*#", lines)]
-  active_rds <- code_lines[grepl("readRDS|saveRDS", code_lines)]
-  
-  expect_equal(length(active_rds), 0,
-    info = paste("Active RDS calls found:", paste(active_rds, collapse = "\n")))
+  skip_if(is.null(found_dir), "dynamic_server.R not found from test cwd")
+
+  files_to_check <- c("dynamic_server.R", "overview_cache.R", "overview_stat_boxes.R")
+  all_active_rds <- character(0)
+  for (f in files_to_check) {
+    fpath <- file.path(found_dir, f)
+    if (!file.exists(fpath)) next
+    lines <- readLines(fpath)
+    code_lines <- lines[!grepl("^\\s*#", lines)]
+    active_rds <- code_lines[grepl("readRDS|saveRDS", code_lines)]
+    if (length(active_rds) > 0) all_active_rds <- c(all_active_rds, paste0(f, ": ", active_rds))
+  }
+
+  expect_equal(length(all_active_rds), 0,
+    info = paste("Active RDS calls found:", paste(all_active_rds, collapse = "\n")))
 })
 
 # =============================================================================
@@ -427,17 +434,17 @@ test_that("lookup cache functions have correct signatures", {
   # We test by parsing the source files
   
   alt_paths <- c(
-    "../../shared/db_helpers.R",
-    "../shared/db_helpers.R",
-    "shared/db_helpers.R",
-    "/srv/shiny-server/shared/db_helpers.R"
+    "../../shared/db_connection.R",
+    "../shared/db_connection.R",
+    "shared/db_connection.R",
+    "/srv/shiny-server/shared/db_connection.R"
   )
   found <- NULL
   for (p in alt_paths) {
     if (file.exists(p)) { found <- p; break }
   }
-  skip_if(is.null(found), "db_helpers.R not found from test cwd")
-  
+  skip_if(is.null(found), "db_connection.R not found from test cwd")
+
   source_text <- paste(readLines(found), collapse = "\n")
   
   # These function definitions must exist

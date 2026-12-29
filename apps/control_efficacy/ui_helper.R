@@ -107,7 +107,7 @@ control_efficacy_ui <- function() {
               
               selectInput(
                 "color_theme", "Color Theme:",
-                choices = get_available_themes(),
+                choices = get_theme_choices(),
                 selected = "MMCD"
               ),
               

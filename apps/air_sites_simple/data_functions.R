@@ -16,7 +16,7 @@ if (!exists("get_db_connection", mode = "function")) {
 load_raw_data <- function(analysis_date = Sys.Date(),
                           include_archive = FALSE,
                           start_year = NULL, end_year = NULL,
-                          expiring_days = 7,
+                          expiring_days = get_metric_default("air_sites", "expiring_days", 7),
                           facility_filter = NULL, foreman_filter = NULL,
                           status_types = NULL,
                           zone_filter = c("1", "2"),
@@ -91,10 +91,7 @@ load_raw_data <- function(analysis_date = Sys.Date(),
 load_air_treatments <- function(start_year, end_year, zone_filter = c("1", "2"), priority_filter = c("RED")) {
   if (is.null(start_year) || is.null(end_year)) return(data.frame())
   
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-  
-  tryCatch({
+  tryCatch(with_db(function(con) {
     zone_condition <- ""
     if (!is.null(zone_filter) && length(zone_filter) > 0) {
       zone_list <- paste0("'", paste(zone_filter, collapse = "','"), "'")
@@ -140,8 +137,6 @@ load_air_treatments <- function(start_year, end_year, zone_filter = c("1", "2"),
       treatments <- bind_rows(treatments, archive_data)
     }
     
-    safe_disconnect(con)
-    
     if (nrow(treatments) > 0) {
       treatments <- treatments %>%
         mutate(
@@ -149,13 +144,12 @@ load_air_treatments <- function(start_year, end_year, zone_filter = c("1", "2"),
           acres = ifelse(is.na(acres), 0, as.numeric(acres))
         )
     }
-    
+
     treatments
-  }, error = function(e) {
+  }), error = function(e) {
     cat("ERROR in load_air_treatments:", e$message, "\n")
-    if (!is.null(con)) safe_disconnect(con)
-    data.frame()
-  })
+    NULL
+  }) %||% data.frame()
 }
 
 #' Apply filters to air sites data - delegates to shared apply_standard_data_filters
@@ -170,16 +164,12 @@ apply_data_filters <- function(data, facility_filter = NULL,
 
 # Get air sites data with filtering and status logic
 get_air_sites_data <- function(analysis_date = Sys.Date(), facility_filter = NULL, priority_filter = NULL, zone_filter = NULL, larvae_threshold = 2, bti_effect_days_override = NULL, include_archive = FALSE, start_year = NULL, end_year = NULL) {
-  con <- get_db_connection()
-  if (is.null(con)) return(data.frame())
-  
+  tryCatch(with_db(function(con) {
   # Determine which tables have data for this analysis_date
   table_info <- get_table_strategy(analysis_date)
   if (table_info$query_archive) {
     include_archive <- TRUE
   }
-  
-  tryCatch({
     # Build filter conditions using shared helpers
     facility_condition <- ""
     if (is_valid_filter(facility_filter)) {
@@ -391,14 +381,11 @@ get_air_sites_data <- function(analysis_date = Sys.Date(), facility_filter = NUL
       result <- apply_site_status_logic(result, analysis_date, larvae_threshold)
     }
     
-    return(result)
-    
-  }, error = function(e) {
+    result
+  }), error = function(e) {
     cat("Error in get_air_sites_data_enhanced:", e$message, "\n")
-    return(data.frame())
-  }, finally = {
-    if (!is.null(con)) safe_disconnect(con)
-  })
+    NULL
+  }) %||% data.frame()
 }
 
 # Apply site status logic with larvae threshold and lab integration

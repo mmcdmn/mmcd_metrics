@@ -93,8 +93,6 @@ CAPACITY_STAFFING_FALLBACK <- data.frame(
 #' @return data.frame: facility ("DISTRICT" for the roll-up), zone, job_type,
 #'   jobs, distinct_sites, rate
 load_jobs_per_site <- function(year = as.integer(format(Sys.Date(), "%Y")) - 1) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
   year <- as.integer(year)
 
   q <- sprintf("
@@ -126,9 +124,9 @@ load_jobs_per_site <- function(year = as.integer(format(Sys.Date(), "%Y")) - 1) 
     GROUP BY GROUPING SETS ((facility, zone, job_type), (zone, job_type))
   ", year, year)
 
-  df <- tryCatch(dbGetQuery(con, q), error = function(e) {
+  df <- tryCatch(with_db(function(con) dbGetQuery(con, q)), error = function(e) {
     warning(paste("[load_jobs_per_site]", e$message)); data.frame()
-  })
+  }) %||% data.frame()
   if (nrow(df) > 0) {
     df$rate <- round(df$jobs / pmax(df$distinct_sites, 1), 2)
     df$year <- year
@@ -233,18 +231,17 @@ capacity_cached <- function(name, loader, refresh = FALSE, ttl = capacity_cache_
 #' @return data.frame(towncode4, city); empty when the table cannot be read (the list then
 #'   shows the bare codes)
 load_town_names <- function() {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-  tryCatch(dbGetQuery(con, "
+  empty <- data.frame(towncode4 = character(), city = character(), stringsAsFactors = FALSE)
+  tryCatch(with_db(function(con) dbGetQuery(con, "
     SELECT LPAD(CAST(towncode AS text), 4, '0') AS towncode4, MIN(city) AS city
     FROM lookup_towncode_name
     WHERE city IS NOT NULL AND towncode IS NOT NULL
     GROUP BY LPAD(CAST(towncode AS text), 4, '0')
-    ORDER BY 1"),
+    ORDER BY 1")),
     error = function(e) {
       warning(paste("[load_town_names]", e$message))
-      data.frame(towncode4 = character(), city = character(), stringsAsFactors = FALSE)
-    })
+      empty
+    }) %||% empty
 }
 
 #' Fill (or refresh) the shared cache; run at server start so the first visitor gets a hit.
@@ -261,9 +258,6 @@ warm_capacity_cache <- function(refresh = FALSE) {
 #' @return data.frame: facility, fosarea, zone, sectcode, ground_sites, air_sites,
 #'   ground_acres, air_acres, prehatch_sites, prehatch_acres, wet_cb, miles
 load_capacity_sections <- function() {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-
   q <- sprintf("
     SELECT sc.facility, sc.fosarea, sc.zone, sc.sectcode,
            COALESCE(bs.ground_sites, 0)   AS ground_sites,
@@ -305,9 +299,9 @@ load_capacity_sections <- function() {
     ORDER BY sc.facility, sc.fosarea, sc.zone, sc.sectcode
   ", .red_air_sql, .red_air_sql, .ground_prehatch_sql, .ground_prehatch_sql, ra_exclusion_sql("b"))
 
-  df <- tryCatch(dbGetQuery(con, q), error = function(e) {
+  df <- tryCatch(with_db(function(con) dbGetQuery(con, q)), error = function(e) {
     warning(paste("[load_capacity_sections]", e$message)); data.frame()
-  })
+  }) %||% data.frame()
   if (nrow(df) > 0) {
     locations <- load_facility_locations()
     location_idx <- match(df$facility, locations$facility)
@@ -334,9 +328,6 @@ load_capacity_sections <- function() {
 #' @return data.frame: facility, fosarea, zone, priority, ground_sites, air_sites,
 #'   ground_acres, air_acres, prehatch_sites, prehatch_acres
 load_capacity_by_priority <- function() {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
-
   q <- sprintf("
     SELECT sc.facility, sc.fosarea, sc.zone,
            COALESCE(NULLIF(b.priority, ''), '(none)') AS priority,
@@ -357,9 +348,9 @@ load_capacity_by_priority <- function() {
     ORDER BY sc.facility, sc.fosarea, sc.zone, priority
   ", .red_air_sql, .red_air_sql, .ground_prehatch_sql, .ground_prehatch_sql, ra_exclusion_sql("b"))
 
-  df <- tryCatch(dbGetQuery(con, q), error = function(e) {
+  df <- tryCatch(with_db(function(con) dbGetQuery(con, q)), error = function(e) {
     warning(paste("[load_capacity_by_priority]", e$message)); data.frame()
-  })
+  }) %||% data.frame()
   if (nrow(df) > 0) {
     for (col in c("ground_acres", "air_acres", "red_air_acres", "prehatch_acres")) {
       df[[col]] <- round(as.numeric(df[[col]]), 3)   # round after summing, not per section
@@ -450,8 +441,6 @@ attach_section_population <- function(sections, pop = load_section_population())
 #' @param facility facility abbreviation, or NULL for all
 #' @return data.frame: sectcode, facility, zone, fosarea, lat, lon, wkt (WGS84 polygon WKT)
 load_section_geo <- function(facility = NULL) {
-  con <- get_db_connection()
-  on.exit(safe_disconnect(con), add = TRUE)
   where_fac <- if (is.null(facility)) "" else
     sprintf("sc.facility = '%s' AND ", gsub("'", "''", facility))
   geom <- if (is.null(facility)) {
@@ -467,9 +456,9 @@ load_section_geo <- function(facility = NULL) {
       AND sc.fosarea IS NOT NULL AND sc.fosarea <> '' AND sc.zone IN ('1','2')
     ORDER BY sc.sectcode
   ", geom, where_fac)
-  tryCatch(dbGetQuery(con, q), error = function(e) {
+  tryCatch(with_db(function(con) dbGetQuery(con, q)), error = function(e) {
     warning(paste("[load_section_geo]", e$message)); data.frame()
-  })
+  }) %||% data.frame()
 }
 
 #' District staffing defaults.

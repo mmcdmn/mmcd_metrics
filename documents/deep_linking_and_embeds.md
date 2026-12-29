@@ -521,16 +521,37 @@ what is shown, so the map and the lists can be embedded separately:
 | `/public_test/working_today.html` | the whole page: map, legend and lists |
 | `/public_test/working_today.html?view=map` | just the map and its legend (fills the frame; carries a hidden text version for screen readers) |
 | `/public_test/working_today.html?view=lists` | just the lists of towns by work type |
+| `...?view=map&type=helicopter` (or `type=drone`) | the same, limited to that kind of work (legend and lists too) |
 
 ```html
-<iframe src="https://metrics.mmcd.org/public_test/working_today.html?view=map"
-        title="Map of towns where MMCD drone and helicopter work is planned"
-        width="100%" height="520" style="border:0"></iframe>
-<iframe src="https://metrics.mmcd.org/public_test/working_today.html?view=lists"
-        title="Towns where MMCD drone and helicopter work is planned"
-        width="100%" height="480" style="border:0"></iframe>
+<iframe src="https://metrics.mmcd.org/public_test/working_today.html?view=map&type=helicopter"
+        title="Map of the cities with helicopter treatment"
+        width="100%" height="544" style="border:0"></iframe>
+<iframe id="work-list-frame" src="https://metrics.mmcd.org/public_test/working_today.html?view=lists&type=helicopter"
+        title="List of the cities with helicopter treatment"
+        width="100%" height="224" style="border:0"></iframe>
 ```
 
 - Give every `<iframe>` a `title` (WCAG 4.1.2): the page can't set it for the site that embeds it.
+- The map fills whatever height the frame has. The lists page does not know how tall it will be, and the
+  embedding site cannot measure a frame from another site, so `?view=lists` sends its height to the page around it:
+  `postMessage({ type: "working-today-height", height: <pixels> })`. The embedding page sets the frame to that height:
+
+  ```html
+  <script>
+    window.addEventListener("message", function (event) {
+      var frame = document.getElementById("work-list-frame");
+      if (event.origin === "https://metrics.mmcd.org" && event.source === frame.contentWindow &&
+          event.data && event.data.type === "working-today-height") frame.style.height = event.data.height + "px";
+    });
+  </script>
+  ```
+
+### The test copy of mmcd.org (`/public_test/`)
+
+`apps/public_test/index.html`, `helicopter-activity.html` and `drone-activity.html` are a test copy of mmcd.org built
+from its Betheme theme (stylesheets and images in `apps/public_test/site/`). The Helicopter Activity and Drone Activity
+pages embed the two frames above, as the real pages will. Every other link goes to the real mmcd.org. The pages carry
+`noindex` so search engines do not list a second copy of the district's site.
 
 ---

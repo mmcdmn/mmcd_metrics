@@ -58,10 +58,6 @@ spp_name_to_code <- function(spp_name) {
 # ABUNDANCE DATA - Fetch vector abundance by area and week
 # =============================================================================
 fetch_abundance_data <- function(year = NULL, yrwk = NULL, spp_name = "Total_Cx_vectors") {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   # Build filters
   where_clauses <- c("1=1")
   
@@ -85,7 +81,7 @@ fetch_abundance_data <- function(year = NULL, yrwk = NULL, spp_name = "Total_Cx_
     paste(where_clauses, collapse = " AND ")
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     # Stale materialized view: some weeks have rows but all-NULL mosqcount (lab
     # data landed after the last refresh). Recompute those weeks from the live
@@ -115,15 +111,11 @@ fetch_abundance_data <- function(year = NULL, yrwk = NULL, spp_name = "Total_Cx_
   }, error = function(e) {
     warning(paste("Abundance query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # Aggregate abundance by area for a given yrwk
 fetch_abundance_by_area <- function(yrwk, spp_name = "Total_Cx_vectors") {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   q <- sprintf(
     "SELECT viarea, 
             SUM(mosqcount) as total_count,
@@ -138,7 +130,7 @@ fetch_abundance_by_area <- function(yrwk, spp_name = "Total_Cx_vectors") {
     as.numeric(yrwk), spp_name
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     # Stale materialized view: rows exist but counts are all NULL (lab data
     # landed after the last refresh). Recompute from the live source view.
@@ -151,7 +143,7 @@ fetch_abundance_by_area <- function(yrwk, spp_name = "Total_Cx_vectors") {
   }, error = function(e) {
     warning(paste("Abundance by area query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================
@@ -160,10 +152,6 @@ fetch_abundance_by_area <- function(yrwk, spp_name = "Total_Cx_vectors") {
 
 # MLE by yrwk × area (Total Cx vectors — all species combined)
 fetch_mle_by_area <- function(yrwk) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   q <- sprintf(
     "SELECT mle_id, yrwk, viarea, 
             p::numeric as mle, lower::numeric as mle_lower, upper::numeric as mle_upper
@@ -173,7 +161,7 @@ fetch_mle_by_area <- function(yrwk) {
     as.character(yrwk)
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     if (is.null(data) || nrow(data) == 0) {
       # Static table has no rows for this week — compute live from raw pools.
@@ -185,15 +173,11 @@ fetch_mle_by_area <- function(yrwk) {
   }, error = function(e) {
     warning(paste("MLE by area query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # MLE by yrwk × area × species (specific species)
 fetch_mle_by_area_spp <- function(yrwk, spp_code) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   q <- sprintf(
     "SELECT mle_id, yrwk, viarea, spp_code,
             p::numeric as mle, lower::numeric as mle_lower, upper::numeric as mle_upper
@@ -203,7 +187,7 @@ fetch_mle_by_area_spp <- function(yrwk, spp_code) {
     as.character(yrwk), as.character(spp_code)
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     if (is.null(data) || nrow(data) == 0) {
       data <- compute_mle_by_area_live(yrwk, spp_code)
@@ -214,15 +198,11 @@ fetch_mle_by_area_spp <- function(yrwk, spp_code) {
   }, error = function(e) {
     warning(paste("MLE by area+spp query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # MLE district-wide by yrwk (for trend chart)
 fetch_mle_trend <- function(year = NULL) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   where_clause <- if (!is.null(year)) {
     sprintf("WHERE yrwk::text LIKE '%s%%'", as.character(year))
   } else ""
@@ -235,7 +215,7 @@ fetch_mle_trend <- function(year = NULL) {
     where_clause
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     if ((is.null(data) || nrow(data) == 0) && !is.null(year)) {
       data <- compute_mle_trend_live(year)
@@ -244,16 +224,12 @@ fetch_mle_trend <- function(year = NULL) {
   }, error = function(e) {
     warning(paste("MLE trend query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # MLE multi-year average by epiweek (for 5yr/10yr avg lines on trend chart)
 # Returns avg MLE per epiweek across the given year range
 fetch_mle_avg_by_epiweek <- function(current_year, n_years) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   start_year <- as.integer(current_year) - n_years
   end_year   <- as.integer(current_year) - 1  # exclude current year
   
@@ -268,7 +244,7 @@ fetch_mle_avg_by_epiweek <- function(current_year, n_years) {
     start_year, end_year
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     data$week <- as.numeric(data$week)  # Ensure numeric for ggplot scale
     message(sprintf("MLE %d-yr avg: %d weeks from %d-%d", n_years, nrow(data), start_year, end_year))
@@ -276,16 +252,12 @@ fetch_mle_avg_by_epiweek <- function(current_year, n_years) {
   }, error = function(e) {
     warning(paste("MLE avg query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # Abundance multi-year average by epiweek for a species (for 5yr/10yr avg lines)
 # Returns avg abundance per trap per epiweek across the given year range
 fetch_abundance_avg_by_epiweek <- function(current_year, n_years, spp_name = "Total_Cx_vectors") {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   start_year <- as.integer(current_year) - n_years
   end_year   <- as.integer(current_year) - 1
   
@@ -307,7 +279,7 @@ fetch_abundance_avg_by_epiweek <- function(current_year, n_years, spp_name = "To
     start_year, end_year, spp_name
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     data$week <- as.numeric(data$week)  # Ensure numeric for ggplot scale
     message(sprintf("Abundance %d-yr avg: %d weeks from %d-%d", n_years, nrow(data), start_year, end_year))
@@ -315,7 +287,7 @@ fetch_abundance_avg_by_epiweek <- function(current_year, n_years, spp_name = "To
   }, error = function(e) {
     warning(paste("Abundance avg query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================
@@ -324,10 +296,6 @@ fetch_abundance_avg_by_epiweek <- function(current_year, n_years, spp_name = "To
 
 # MIR by yrwk × area (Total Cx vectors)
 fetch_mir_by_area <- function(yrwk) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   q <- sprintf(
     "SELECT mir_id, year, yrwk, viarea,
             positive::integer as positive, total::integer as total_pools, 
@@ -338,7 +306,7 @@ fetch_mir_by_area <- function(yrwk) {
     as.character(yrwk)
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     if (is.null(data) || nrow(data) == 0) {
       data <- compute_mir_by_area_live(yrwk)
@@ -349,15 +317,11 @@ fetch_mir_by_area <- function(yrwk) {
   }, error = function(e) {
     warning(paste("MIR by area query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # MIR by yrwk × area × species
 fetch_mir_by_area_spp <- function(yrwk, spp_code) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   q <- sprintf(
     "SELECT mir_id, year, yrwk, viarea, spp_code,
             positive::integer as positive, total::integer as total_pools, 
@@ -368,7 +332,7 @@ fetch_mir_by_area_spp <- function(yrwk, spp_code) {
     as.character(yrwk), as.character(spp_code)
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     if (is.null(data) || nrow(data) == 0) {
       data <- compute_mir_by_area_live(yrwk, spp_code)
@@ -379,7 +343,7 @@ fetch_mir_by_area_spp <- function(yrwk, spp_code) {
   }, error = function(e) {
     warning(paste("MIR by area+spp query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================
@@ -390,10 +354,6 @@ fetch_mir_by_area_spp <- function(yrwk, spp_code) {
 
 # MIR district-wide by yrwk (from pre-calculated view)
 fetch_mir_trend <- function(year = NULL) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   where_clause <- if (!is.null(year)) {
     sprintf("WHERE yrwk::text LIKE '%s%%'", as.character(year))
   } else ""
@@ -410,7 +370,7 @@ fetch_mir_trend <- function(year = NULL) {
     where_clause
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     if ((is.null(data) || nrow(data) == 0) && !is.null(year)) {
       # Static table empty for this year — compute live (already includes mir_se).
@@ -430,16 +390,12 @@ fetch_mir_trend <- function(year = NULL) {
   }, error = function(e) {
     warning(paste("MIR trend query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # MIR multi-year average by epiweek (for 5yr/10yr avg lines on trend chart)
 # Reads directly from dbvirus_mir_yrwk, averages by epiweek across years.
 fetch_mir_avg_by_epiweek <- function(current_year, n_years) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   start_year <- as.integer(current_year) - n_years
   end_year   <- as.integer(current_year) - 1  # exclude current year
   
@@ -453,7 +409,7 @@ fetch_mir_avg_by_epiweek <- function(current_year, n_years) {
     start_year, end_year
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     data$week <- as.numeric(data$week)
     message(sprintf("MIR %d-yr avg: %d weeks from %d-%d", n_years, nrow(data), start_year, end_year))
@@ -461,7 +417,7 @@ fetch_mir_avg_by_epiweek <- function(current_year, n_years) {
   }, error = function(e) {
     warning(paste("MIR avg query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================
@@ -627,10 +583,6 @@ fetch_vi_area_trend <- function(year, spp_name = "Total_Cx_vectors",
     return(.vi_area_trend_current(year, spp_name, infection_metric))
   }
 
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   spp_code <- spp_name_to_code(spp_name)
   
   if (infection_metric == "mle") {
@@ -673,7 +625,7 @@ fetch_vi_area_trend <- function(year, spp_name = "Total_Cx_vectors",
     infection_col, infection_table, as.character(year), spp_filter
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     data$week <- as.numeric(substr(as.character(data$yrwk), 5, 6))
     message(sprintf("VI area trend: %d rows for year %s", nrow(data), year))
@@ -681,7 +633,7 @@ fetch_vi_area_trend <- function(year, spp_name = "Total_Cx_vectors",
   }, error = function(e) {
     warning(paste("VI area trend query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================
@@ -696,10 +648,6 @@ fetch_vi_district_trend <- function(year, spp_name = "Total_Cx_vectors",
   if (as.integer(year) >= as.integer(format(Sys.Date(), "%Y"))) {
     return(.vi_district_trend_current(year, spp_name, infection_metric))
   }
-
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
 
   spp_code <- spp_name_to_code(spp_name)
   
@@ -775,7 +723,7 @@ fetch_vi_district_trend <- function(year, spp_name = "Total_Cx_vectors",
     as.integer(year), spp_name, infection_cte
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     data$week <- as.numeric(substr(as.character(data$yrwk), 5, 6))
     message(sprintf("VI district trend: %d weeks for year %s", nrow(data), year))
@@ -783,17 +731,13 @@ fetch_vi_district_trend <- function(year, spp_name = "Total_Cx_vectors",
   }, error = function(e) {
     warning(paste("VI district trend query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # Multi-year average Vector Index by epiweek (for 5yr/10yr avg lines)
 fetch_vi_avg_by_epiweek <- function(current_year, n_years,
                                      spp_name = "Total_Cx_vectors",
                                      infection_metric = "mle") {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   start_year <- as.integer(current_year) - n_years
   end_year   <- as.integer(current_year) - 1
   spp_code <- spp_name_to_code(spp_name)
@@ -845,7 +789,7 @@ fetch_vi_avg_by_epiweek <- function(current_year, n_years,
     infection_col, infection_join
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     data$week <- as.numeric(data$week)
     message(sprintf("VI %d-yr avg: %d weeks from %d-%d", n_years, nrow(data), start_year, end_year))
@@ -853,7 +797,7 @@ fetch_vi_avg_by_epiweek <- function(current_year, n_years,
   }, error = function(e) {
     warning(paste("VI avg query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================
@@ -867,10 +811,6 @@ fetch_vi_avg_by_epiweek <- function(current_year, n_years,
 #   4. Joins pool test data (species, size, result) via sampnum_yr
 
 fetch_traps_for_week <- function(yrwk, virus_target = "WNV") {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   yrwk_int <- as.integer(yrwk)
   
   q <- sprintf(
@@ -970,7 +910,7 @@ fetch_traps_for_week <- function(yrwk, virus_target = "WNV") {
     yrwk_int, yrwk_int, yrwk_int, virus_target
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     raw_data <- dbGetQuery(con, q)
     
     if (nrow(raw_data) == 0) {
@@ -1035,7 +975,7 @@ fetch_traps_for_week <- function(yrwk, virus_target = "WNV") {
   }, error = function(e) {
     warning(paste("Trap week query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================
@@ -1050,10 +990,6 @@ load_vi_area_geometries <- function(force_reload = FALSE) {
     return(.vi_area_geom_cache)
   }
   
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   # Load section polygons grouped by viarea, dissolve into area polygons
   q <- "SELECT viareaa as viarea, 
                ST_Transform(ST_Union(geom), 4326) as geom,
@@ -1063,7 +999,7 @@ load_vi_area_geometries <- function(force_reload = FALSE) {
         GROUP BY viareaa
         ORDER BY viareaa"
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     areas_sf <- st_read(con, query = q)
     areas_sf <- st_make_valid(areas_sf)
     message(sprintf("Loaded %d vector index area polygons from database", nrow(areas_sf)))
@@ -1073,7 +1009,7 @@ load_vi_area_geometries <- function(force_reload = FALSE) {
     warning(paste("Failed to load VI area geometries:", e$message))
     # Fallback: try shapefile
     load_vi_area_geometries_from_shapefile()
-  })
+  }))
 }
 
 # Fallback: load from shapefile if DB geometry load fails
@@ -1148,10 +1084,6 @@ load_background_layers <- function() {
 # AVAILABLE WEEKS - Get list of yrwk values for dropdown
 # =============================================================================
 fetch_available_weeks <- function(year = NULL) {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   where_clause <- if (!is.null(year)) {
     sprintf("WHERE a.year = %s", as.integer(year))
   } else ""
@@ -1165,7 +1097,7 @@ fetch_available_weeks <- function(year = NULL) {
     where_clause
   )
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     data
   }, error = function(e) {
@@ -1184,24 +1116,20 @@ fetch_available_weeks <- function(year = NULL) {
       warning(paste("Fallback weeks query also failed:", e2$message))
       NULL
     })
-  })
+  }))
 }
 
 # Get available years
 fetch_available_years <- function() {
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   q <- "SELECT DISTINCT year FROM dbadult_mon_nt_co2_forvectorabundance ORDER BY year DESC"
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     data$year
   }, error = function(e) {
     warning(paste("Available years query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================
@@ -1504,10 +1432,6 @@ fetch_trap_performance <- function(year = NULL, force_reload = FALSE) {
     return(.trap_performance_cache$data)
   }
   
-  con <- get_db_connection()
-  if (is.null(con)) return(NULL)
-  on.exit(safe_disconnect(con))
-  
   year_filter_abundance <- if (!is.null(year)) {
     sprintf("WHERE spp_name = 'Total_Cx_vectors' AND a.year = %d", as.integer(year))
   } else {
@@ -1562,7 +1486,7 @@ fetch_trap_performance <- function(year = NULL, force_reload = FALSE) {
     ORDER BY a.total_mosq DESC
   ", year_filter_abundance, year_filter_pools)
   
-  tryCatch({
+  with_db(function(con) tryCatch({
     data <- dbGetQuery(con, q)
     
     if (is.null(data) || nrow(data) == 0) {
@@ -1627,7 +1551,7 @@ fetch_trap_performance <- function(year = NULL, force_reload = FALSE) {
   }, error = function(e) {
     warning(paste("[trap_performance] Query failed:", e$message))
     NULL
-  })
+  }))
 }
 
 # =============================================================================

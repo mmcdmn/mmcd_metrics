@@ -323,12 +323,7 @@ server <- function(input, output, session) {
       }
     }
 
-    # Parse zone filter
-    zone_vals <- if (!is.null(input$zone_filter)) {
-      strsplit(input$zone_filter, ",")[[1]]
-    } else {
-      "1"
-    }
+    zone_vals <- parse_zone_selection(input$zone_filter %||% "1")$zone_filter
 
     # Parse priority filter
     priority_vals <- if (!is.null(input$priority_filter) && length(input$priority_filter) > 0) {
